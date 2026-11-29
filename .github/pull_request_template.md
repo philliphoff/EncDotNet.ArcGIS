@@ -38,7 +38,7 @@
 
 - [ ] No new NuGet dependencies, OR versions added to
       `Directory.Packages.props` (not in the `.csproj`)
-- [ ] `gh-advisory-database` security check run for any new dependency
+- [ ] Any new dependency checked against the GitHub Advisory Database
 - [ ] A new dependency doesn't clash with an assembly Pro loads
 
 ## Breaking changes

@@ -36,7 +36,7 @@ internal sealed class SoundChartsModule : Module
             ChartLayerManager.Instance.Start();
             MapTimeController.Instance.Start();
 #if DEBUG
-            FeatureLayers.FeaturesSelfCheck.RunIfRequested();
+            AgentProbe.AgentProbeServer.StartIfRequested();
 #endif
         }
         catch (Exception ex)

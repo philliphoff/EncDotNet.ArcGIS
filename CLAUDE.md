@@ -1,4 +1,4 @@
-# Copilot Instructions for EncDotNet.ArcGIS
+# EncDotNet.ArcGIS
 
 ## Project overview
 
@@ -56,6 +56,7 @@ tools/
   build-server.ps1                     # Builds the pinned s100 chart server into artifacts/server/
   s100-server.json                     # The pin: EncDotNet.S100 commit and version
   deploy-addin.ps1                     # Installs the .esriAddinX for the current user
+  pro-driver.psm1                      # Starts Pro with the Debug add-in and drives it (pro-evaluation skill)
   set-addin-version.ps1                # Stamps a release version into Config.daml and Config.xml (CI, tag builds)
 docs/                                  # DocFX site (docfx.json, docs/toc.yml): user docs, style guides, design notes (docs/design/)
 ```
@@ -96,8 +97,13 @@ docs/                                  # DocFX site (docfx.json, docs/toc.yml): 
   set, supervised by `ChartServer`: loopback, a random token, a long-path
   working folder, a kill-on-close job. Nothing a server does may throw into
   Pro; report it through the log and the server's state.
-- You can't click in Pro from an agent session. Verify what you can with
-  tests and the log, and ask the user to check UI behaviour in Pro.
+- On a Windows machine with Pro installed, check what Pro shows yourself:
+  the `pro-evaluation` skill starts Pro with the Debug add-in, drives its
+  UI, takes screenshots and reads chart state. Elsewhere (cloud sessions,
+  no Pro), verify with tests and the log, and ask the user to check the
+  change in Pro.
+- Cloud sessions run on Linux; `.claude/hooks/session-start.sh` installs
+  the .NET SDK and restores packages there.
 
 ## Requirements for changes
 
@@ -115,7 +121,7 @@ docs/                                  # DocFX site (docfx.json, docs/toc.yml): 
 - Never commit real ENC data files.
 
 ### Naming and style
-- **The normative C# style guide is [`docs/coding-style.md`](../docs/coding-style.md); read it and make generated code comply.** It is encoded in [`.editorconfig`](../.editorconfig).
+- **The normative C# style guide is [`docs/coding-style.md`](docs/coding-style.md); read it and make generated code comply.** It is encoded in [`.editorconfig`](.editorconfig).
 - **Code namespaces start `EncDotNet.SoundCharts`**, not
   `EncDotNet.ArcGIS.SoundCharts` (the project and assembly names). A
   namespace with an `ArcGIS` segment hides Pro's `ArcGIS.*` namespaces.
@@ -138,7 +144,8 @@ docs/                                  # DocFX site (docfx.json, docs/toc.yml): 
 
 ### Package dependencies
 - All NuGet versions are managed centrally in `Directory.Packages.props`. Do not add `Version` attributes to individual `.csproj` files.
-- Run `gh-advisory-database` security checks before introducing any new dependency.
+- Check a new dependency against the GitHub Advisory Database before adding
+  it; NuGet audit also fails the build on a known vulnerability.
 - The add-in shares Pro's process. Check a new dependency doesn't clash with
   an assembly Pro already loads.
 
@@ -147,15 +154,22 @@ docs/                                  # DocFX site (docfx.json, docs/toc.yml): 
   EncDotNet.S100. If the add-in needs something the library doesn't expose,
   file an issue there instead of reimplementing it here.
 
-## Skills and instructions
+### Documentation
+- Follow [`docs/docs-style.md`](docs/docs-style.md) for every page and
+  README. Describe what things do; don't promote them.
+- Copy UI labels exactly from `Config.daml` and `Strings.resx`, and call
+  the add-in SoundCharts, never "S-100".
 
-Skills live under `.github/skills/<name>/SKILL.md`, and file-specific rules
-under `.github/instructions/`. Load them by task signal:
+## Skills
+
+Skills live in `.claude/skills/<name>/SKILL.md`. Load one before working
+in its area:
 
 | Signal in task or files touched | Load skill |
 |---|---|
-| Add-in code, `Config.daml`, ribbon controls, panes, `QueuedTask`, Pro SDK API, layers and maps, packaging and deployment | `arcgis-pro-addin` |
-| Adding, rewriting or reviewing developer docs: `docs/**`, root Markdown files, project READMEs | `docs-writing` |
+| Add-in code, `Config.daml`, ribbon controls, panes, `QueuedTask`, Pro SDK API, layers and maps, packaging and deployment (`src/EncDotNet.ArcGIS.SoundCharts/**`, `tests/EncDotNet.ArcGIS.SoundCharts.Tests/**`, `src/*.targets`), beyond a small fix | `arcgis-pro-addin` |
+| Checking a change in a running Pro: ribbon, panes, dialogs, chart layers drawing, map time, screenshots | `pro-evaluation` |
+| A new docs page or a substantial rewrite or review: `docs/**`, root Markdown files, project READMEs | `docs-writing` |
 
 For S-100 product semantics, use EncDotNet.S100's per-product skills (in
 that repository's `.github/skills/`), and run `s100 --skill` before choosing

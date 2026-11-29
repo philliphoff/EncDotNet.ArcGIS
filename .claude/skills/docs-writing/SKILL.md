@@ -39,7 +39,7 @@ then EncDotNet.S100's docs.
    - `s100` commands and options: `s100 --skill`.
 3. **Check inbound links before renaming or removing anything.** Search the
    repository for the file name and `#anchor`, including `README.md`,
-   `CONTRIBUTING.md` and `.github/`.
+   `CONTRIBUTING.md`, `CLAUDE.md`, `.claude/` and `.github/`.
 4. **Write**, following the style guide. Prefer linking to an existing page,
    or to EncDotNet.S100's docs, over restating it.
 5. **Review** with the checklist below, then preview the page on GitHub.
