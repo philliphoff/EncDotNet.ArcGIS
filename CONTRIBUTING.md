@@ -285,20 +285,21 @@ in `Directory.Packages.props`:
 - Every `EncDotNet.S100.*` package uses the `EncDotNetS100Version` property,
   so they move together. To try another EncDotNet.S100 release locally, pass
   `-p:EncDotNetS100Version=<version>`.
-- Before introducing a new dependency, run the `gh-advisory-database`
-  security check and confirm the package has no known advisories. NuGet
+- Before introducing a new dependency, check it in the
+  [GitHub Advisory Database](https://github.com/advisories) and confirm the
+  package has no known advisories. NuGet
   audit fails the build on a vulnerable direct or transitive package.
 - The add-in runs inside Pro's process, alongside Pro's own copies of common
   assemblies. Prefer dependencies EncDotNet.S100 already brings, and check a
   new one doesn't conflict with an assembly Pro loads.
 
-## Skills and instructions
+## Agent instructions and skills
 
-Agent guidance lives in `.github/copilot-instructions.md`, with
-file-specific rules in `.github/instructions/` and task skills in
-`.github/skills/<name>/SKILL.md`:
+Agent guidance is written for Claude Code: project instructions in
+[`CLAUDE.md`](CLAUDE.md), and task skills in
+`.claude/skills/<name>/SKILL.md`:
 
-| Area | Skill / instruction |
+| Area | Skill |
 |---|---|
 | Add-in code, DAML, Pro SDK, threading, packaging | `arcgis-pro-addin` |
 | Checking a change in a running Pro: UI, screenshots, chart state | `pro-evaluation` |

@@ -16,9 +16,42 @@ description: |
 
 # ArcGIS Pro add-in (SoundCharts)
 
-Read [`docs/coding-style.md`](../../../docs/coding-style.md) §11 and
-[`.github/instructions/addin.instructions.md`](../../instructions/addin.instructions.md)
-first; this skill adds background and procedures.
+Read [`docs/coding-style.md`](../../../docs/coding-style.md) §11 first.
+This skill has the rules for add-in changes, then background and
+procedures.
+
+## Rules
+
+- **Names.** Brand everything SoundCharts: DAML ids (`SoundCharts_<Thing>`),
+  captions, tooltips, pane titles, toolbox and tool names. Never "S-100",
+  which Pro's ENC support uses. Code namespaces start
+  `EncDotNet.SoundCharts`, with no `ArcGIS` segment. Don't rename a
+  released DAML id.
+- **DAML.** Every control has a `caption`, a `tooltip` with a `heading`, an
+  image, and a `keytip` when it's on a tab. Keep the `AddInInfo` `id`
+  unchanged: it's the install folder name, and `tools/deploy-addin.ps1`
+  reads it. Don't register file extensions or catalog item types for S-1xx
+  formats.
+- **Threading.** Pro API calls on maps, layers, geometry, the geodatabase
+  and the CIM run inside `QueuedTask.Run`; await it. Update WPF-bound
+  properties from the UI thread.
+- **UI text.** Window and pane text lives in `Resources/Strings.resx`, with
+  a matching documented property in `Resources/Strings.cs` (`StringsTests`
+  checks it). XAML uses `{x:Static res:Strings.Key}`; code uses
+  `Strings.Key`, with `string.Format(CultureInfo.CurrentCulture, …)` for
+  parameters. Group keys by prefix: `About_*`, `Button_*`, `Tooltip_*`,
+  `Pane_*`, `Settings_*`, `Status_*`.
+- **Accessibility.** Every interactive control gets
+  `AutomationProperties.AutomationId` (`<View>.<Element>`, English, never
+  localized) and a short localized accessible name; every button gets a
+  tooltip. The ids are also how `pro-evaluation` finds controls.
+- **Failure.** Catch and log failures at the boundary (button handlers,
+  module start-up, server callbacks) with `AddInLog`; never let an
+  exception escape into Pro. Long-running or crash-prone work runs out of
+  process.
+- **Tests.** Put logic in classes that don't touch the Pro API and test it
+  in `tests/EncDotNet.ArcGIS.SoundCharts.Tests`, which builds for `win-x64`
+  with the Pro assemblies reference-only.
 
 Esri's references: the
 [Pro SDK wiki](https://github.com/Esri/arcgis-pro-sdk/wiki) — in particular
@@ -124,7 +157,9 @@ What to know:
 
 ## Checking the add-in in Pro
 
-An agent can't click in Pro. To check a change:
+To see a change working in Pro (ribbon, panes, layers drawing), use the
+`pro-evaluation` skill: it builds the Debug add-in, starts Pro, drives it
+and takes screenshots. To check only that Pro loaded the add-in:
 
 1. Build with Visual Studio's MSBuild, run `tools/deploy-addin.ps1`, and
    start (or restart) Pro: `& "C:\Program Files\ArcGIS\Pro\bin\ArcGISPro.exe"`.
@@ -137,7 +172,8 @@ An agent can't click in Pro. To check a change:
    `AddInInfo` `desktopVersion` isn't newer than Pro, and Pro's add-in
    manager (**Project** > **Add-In Manager**) for a load error. Start Pro
    with `/enablediagnostics` for its diagnostic log.
-4. Ask the user to check anything visible: the ribbon, windows, layers.
+4. Without Pro on the machine (a cloud session), ask the user to check
+   anything visible: the ribbon, windows, layers.
 
 ## Pitfalls
 
