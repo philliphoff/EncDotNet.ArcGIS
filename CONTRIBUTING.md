@@ -230,8 +230,51 @@ Test conventions:
 
 - **Never commit real ENC data files.** Use small synthetic fixtures, or skip
   tests that need live data.
-- Check behaviour in Pro by hand: install the add-in, restart Pro and use it.
-  Say in the pull request what you checked.
+- Check behaviour in Pro: install the add-in, restart Pro and use it, or
+  drive it as below. Say in the pull request what you checked.
+
+### Checking a change in ArcGIS Pro
+
+`tools/pro-driver.psm1` starts Pro with the Debug add-in and drives it
+from PowerShell, so you, or an agent, can check a feature in Pro and see
+the result. Close Pro, then:
+
+```powershell
+Import-Module ./tools/pro-driver.psm1
+Start-ProSession
+```
+
+`Start-ProSession` builds the Debug configuration with Visual Studio's
+MSBuild, installs it with `tools/deploy-addin.ps1 -Configuration Debug`,
+starts Pro and opens an untitled project. Then:
+
+- `Get-ProUiTree`, `Invoke-ProControl`, `Set-ProValue` and
+  `Wait-ProElement` use Pro's UI through Windows UI Automation. Ribbon
+  controls and panes have their `Config.daml` ids as automation ids:
+  `Invoke-ProControl -Id SoundCharts_AboutButton`.
+- `Save-ProScreenshot` saves a PNG of Pro, or of one pane or dialog, under
+  `artifacts/pro-session/screenshots`.
+- `Invoke-SoundChartsProbe` and `Get-SoundChartsState` talk to the Debug
+  add-in's agent probe, a localhost endpoint that adds data without the
+  file dialog, sets map time, waits for chart servers and draws, exports
+  the map, and reports each layer's chart server and WMTS time. It's
+  compiled into Debug builds only, in
+  `src/EncDotNet.ArcGIS.SoundCharts/AgentProbe/`.
+- `Stop-ProSession` stops Pro.
+
+For example, to see an S-101 cell drawn:
+
+```powershell
+Invoke-SoundChartsProbe new-map
+Invoke-SoundChartsProbe add-data @{ paths = @('path\to\101AA00DS0003.000') }
+Invoke-SoundChartsProbe wait-servers
+Invoke-SoundChartsProbe wait-draw
+Save-ProScreenshot
+```
+
+The `pro-evaluation` skill has the full procedure and every command and
+probe action. When you add a SoundCharts control that the UI tree shows
+without an id, give it one with `AutomationProperties.AutomationId`.
 
 ## Package management
 
@@ -258,6 +301,7 @@ file-specific rules in `.github/instructions/` and task skills in
 | Area | Skill / instruction |
 |---|---|
 | Add-in code, DAML, Pro SDK, threading, packaging | `arcgis-pro-addin` |
+| Checking a change in a running Pro: UI, screenshots, chart state | `pro-evaluation` |
 | Developer docs under `docs/` and READMEs | `docs-writing` |
 
 For S-100 product semantics (feature catalogues, portrayal, a product's
