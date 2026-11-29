@@ -397,6 +397,65 @@ The **Release** workflow pushes the tag with the `RELEASE_TOKEN` secret, a
 personal access token with `contents: write` on this repository: a tag
 pushed with the workflow's own token doesn't start CI.
 
+### Sign releases
+
+On a release tag, CI signs both packages after packaging, with
+[`tools/sign-packages.ps1`](tools/sign-packages.ps1). It uses
+[`tools/PackageSigner`](tools/PackageSigner/Program.cs), which makes the
+same kind of package signature as Pro's `ArcGISSignAddIn.exe` without
+needing Pro. The certificate is self-signed, so Pro shows the signature as
+untrusted unless a user trusts the certificate
+([docs/install.md](docs/install.md#trust-the-signing-certificate)). Signed
+releases also have the public certificate, `SoundCharts.cer`.
+
+Signing needs two repository secrets:
+
+| Secret | Value |
+|---|---|
+| `SIGNING_PFX` | The certificate and private key, as a base64 `.pfx` |
+| `SIGNING_PFX_PASSWORD` | The `.pfx` password |
+
+Without `SIGNING_PFX`, a release builds unsigned and CI logs a warning. With
+it, CI checks that the `.pfx` holds the certificate committed at
+`tools/signing/SoundCharts.cer`, and fails the release if it doesn't or if
+signing fails.
+
+To create the certificate, on Windows:
+
+1. Run
+   [`tools/new-signing-certificate.ps1`](tools/new-signing-certificate.ps1)
+   with a folder outside the repository, and choose a password:
+
+   ```powershell
+   tools/new-signing-certificate.ps1 -OutputDirectory D:\keys\soundcharts
+   ```
+
+   It writes `soundcharts-signing.pfx` and `soundcharts-signing.pfx.base64`
+   to that folder, and the public certificate to
+   `tools/signing/SoundCharts.cer`. The certificate is valid for 15 years.
+2. Add the secrets:
+
+   ```powershell
+   Get-Content -Raw D:\keys\soundcharts\soundcharts-signing.pfx.base64 | gh secret set SIGNING_PFX
+   gh secret set SIGNING_PFX_PASSWORD
+   ```
+
+3. Commit `tools/signing/SoundCharts.cer` in a pull request.
+4. Delete the `.base64` file. Keep the `.pfx` and its password offline.
+
+To sign packages you built locally with the same certificate:
+
+```powershell
+$env:SIGNING_PFX_PASSWORD = Read-Host -MaskInput
+tools/sign-packages.ps1 -PfxPath D:\keys\soundcharts\soundcharts-signing.pfx
+```
+
+Package signatures have no trusted timestamp, so Pro checks the certificate
+against the current date: when the certificate expires, every package
+signed with it shows as invalid. Replace the certificate well before then.
+A new certificate isn't trusted by users who trusted the old one, so say so
+in that release's notes.
+
 ## Reporting bugs and requesting features
 
 Use the issue templates under

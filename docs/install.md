@@ -34,8 +34,10 @@ The **SoundCharts** tab is on the ribbon. To check the installed version,
 choose **About SoundCharts** on the **SoundCharts** tab.
 
 > [!NOTE]
-> The packages aren't digitally signed. If Pro is set to load only add-ins
-> signed by a trusted publisher, it doesn't load SoundCharts.
+> The packages are signed with a self-signed certificate, so Pro shows their
+> signature as untrusted. If Pro is set to load only add-ins signed by a
+> trusted publisher, it doesn't load SoundCharts unless you
+> [trust the signing certificate](#trust-the-signing-certificate).
 
 ### Install with PowerShell
 
@@ -46,6 +48,54 @@ installation utility puts them:
 
 ```powershell
 tools/deploy-addin.ps1 -Path path\to\EncDotNet.ArcGIS.SoundCharts.esriAddinX -PluginPath path\to\EncDotNet.ArcGIS.SoundCharts.Features.esriPlugin
+```
+
+## Trust the signing certificate
+
+Each release is signed with the project's self-signed code-signing
+certificate, and has its public certificate, `SoundCharts.cer`, as a release
+asset and in the `.zip`. The same certificate is in the repository at
+[`tools/signing/SoundCharts.cer`](https://github.com/philliphoff/EncDotNet.ArcGIS/blob/main/tools/signing/SoundCharts.cer).
+
+The signature shows that the packages haven't changed since the release was
+built: Pro shows a changed package's signature as invalid. Because no
+certificate authority issued the certificate, Pro shows the signature as
+untrusted. That only matters when Pro's add-in security option is
+**Require add-ins to be digitally signed by a trusted publisher**.
+
+To have Pro trust the signature, add the certificate to your trusted root
+certificates:
+
+1. Check that the release's `SoundCharts.cer` is the one in the repository.
+   These commands print the same thumbprint for both:
+
+   ```powershell
+   (Get-PfxCertificate path\to\SoundCharts.cer).Thumbprint
+   (Get-PfxCertificate path\to\clone\tools\signing\SoundCharts.cer).Thumbprint
+   ```
+
+2. Add it to the current user's trusted root certificates, and accept the
+   Windows security warning:
+
+   ```powershell
+   Import-Certificate -FilePath path\to\SoundCharts.cer -CertStoreLocation Cert:\CurrentUser\Root
+   ```
+
+   To trust it for every user on the computer, run PowerShell as an
+   administrator and use `Cert:\LocalMachine\Root` instead.
+
+3. Restart Pro.
+
+> [!WARNING]
+> A trusted root certificate lets whoever holds its private key sign code
+> that Windows and Pro treat as trusted. The certificate is limited to code
+> signing. Only add it if you trust this project's release process, which
+> keeps the key in the repository's GitHub Actions secrets.
+
+To stop trusting the certificate, remove it:
+
+```powershell
+Get-ChildItem Cert:\CurrentUser\Root | Where-Object Subject -eq 'CN=SoundCharts for ArcGIS (self-signed)' | Remove-Item
 ```
 
 ## Update or remove the add-in
