@@ -48,7 +48,8 @@ It builds Debug with Visual Studio's MSBuild, installs the add-in and
 plugin (`tools/deploy-addin.ps1 -Configuration Debug`), starts Pro, waits
 until the probe says Pro is ready, and chooses **Start without a
 template** for an untitled project with nothing to save. `-NoBuild` skips
-the build; `-NoProject` stays on the start page.
+the build; `-NoProject` stays on the start page; `-RestoreConfigFile`
+restores through another `NuGet.Config`, such as a package mirror's.
 
 The session is kept in `artifacts/pro-session/session.json`, so each
 command can run in a new PowerShell process: import the module in each.
@@ -61,7 +62,7 @@ or the checkout `tools/build-server.ps1` makes in
 | Command | Use |
 |---|---|
 | `Get-ProUiTree [-Root id\|name] [-Depth n] [-Filter text]` | What's on screen: each element's type, `#id`, `'name'`, class and patterns (`Invoke`, `Toggle`, `Value`, `ExpandCollapse`, `SelectionItem`). `-Filter` prints matches with their paths. Start here. |
-| `Invoke-ProControl -Id id \| -Name name [-Within id\|name]` | Click: invoke a button, select a tab or item, toggle a check box, expand a menu. |
+| `Invoke-ProControl -Id id \| -Name name [-Within id\|name] [-Expand]` | Click: invoke a button, select a tab or item, toggle a check box, expand a menu. `-Expand` opens a split button's menu instead of running its main action. |
 | `Set-ProValue -Id id -Value text` | Type into an edit box, such as a file dialog's `nameEditBox`. |
 | `Wait-ProElement -Id id [-TimeoutSeconds n]` | Wait for a dialog, pane or control to appear. |
 | `Get-ProWindow` | Pro's windows and open dialogs (`BrowseDialogWindow` for **Add Data**). |
@@ -78,7 +79,7 @@ Probe actions (`Get-SoundChartsProbeAction` lists them):
 | `new-map` | `{name?}`: a map without a basemap, open in the active view. |
 | `add-data` | `{paths: [...]}`: as **Add SoundCharts Data**, without its dialogs; returns warnings and failures. |
 | `wait-servers` | `{timeoutSeconds?}`: until every SoundCharts layer's chart server runs (or failed). |
-| `wait-draw` | `{timeoutSeconds?}`: redraw and wait until Pro finishes drawing. |
+| `wait-draw` | `{timeoutSeconds?, quietMs?}`: redraw and wait until Pro finishes drawing and starts no new pass for `quietMs` (1000): late WMTS tiles start another pass. |
 | `zoom` | `{xmin, ymin, xmax, ymax, wkid?}`, `{scale}` or `{layer}`. |
 | `set-map-time` | `{time: "2025-12-17T13:00:00Z"}` or `{time: null}`. |
 | `export-map` | `{path, resolution?}`: the map view alone, as a PNG. |
@@ -103,7 +104,7 @@ To check a ribbon control, select its tab first:
 
 ```powershell
 Invoke-ProControl -Id SoundCharts_Tab
-Invoke-ProControl -Id SoundCharts_PaletteSplitButton   # opens the palette menu
+Invoke-ProControl -Id SoundCharts_PaletteSplitButton -Expand   # opens the palette menu
 Invoke-ProControl -Id SoundCharts_PaletteNight
 Invoke-SoundChartsProbe wait-draw
 (Get-SoundChartsState).layers | Select-Object name, @{ n = 'style'; e = { $_.wmts.style } }
@@ -128,6 +129,15 @@ Invoke-ProControl -Id BrowseDialog_OpenButton
   not beside it; `Get-ProWindow` lists both.
 - `Invoke-ProControl` returns as soon as the click is delivered: a button
   that opens a dialog doesn't wait for it. Follow with `Wait-ProElement`.
+- Invoking a split button's menu item through UI Automation changes the
+  setting but may leave the button's face showing the old choice; check
+  a split button's face by hand.
+- A chart can be blank at some scales because of its data's display
+  range: the chart server logs its minimum zoom. Zoom in before calling
+  a blank map a bug.
+- `check-features` fails with "Please make sure it has been deployed"
+  when Pro hasn't loaded the plugin datasource; see the plugin loading
+  question in `docs/design/plugin-datasource.md`.
 - A SoundCharts control without an automation id needs one: set
   `AutomationProperties.AutomationId` in its XAML, named
   `<View>.<Element>`.

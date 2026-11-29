@@ -203,10 +203,15 @@ function Start-ProSession {
 
     .PARAMETER TimeoutSeconds
     How long to wait for Pro to be ready. Defaults to 300.
+
+    .PARAMETER RestoreConfigFile
+    A NuGet.Config to restore with instead of the repository's, such as one
+    naming a package mirror, as tools/build-server.ps1 takes.
     #>
     [CmdletBinding()]
     param(
         [switch] $NoBuild,
+        [string] $RestoreConfigFile,
         [switch] $NoProject,
         [ValidateRange(1024, 65535)]
         [int] $ProbePort = 47130,
@@ -221,10 +226,17 @@ function Start-ProSession {
     if (-not $NoBuild) {
         $msbuild = Get-MSBuild
         Write-Host "Building Debug with $msbuild"
-        & $msbuild (Join-Path $script:RepoRoot 'EncDotNet.ArcGIS.slnx') /restore /p:Configuration=Debug /v:minimal /nologo | Write-Host
+        $arguments = @((Join-Path $script:RepoRoot 'EncDotNet.ArcGIS.slnx'), '/restore', '/p:Configuration=Debug', '/v:minimal', '/nologo')
+        if ($RestoreConfigFile) {
+            $arguments += "/p:RestoreConfigFile=$((Resolve-Path -LiteralPath $RestoreConfigFile).Path)"
+        }
+        $output = & $msbuild @arguments
         if ($LASTEXITCODE -ne 0) {
+            $output | Select-Object -Last 40 | Write-Host
             throw "The Debug build failed (exit code $LASTEXITCODE)."
         }
+        # Esri's targets also try RegisterAddIn.exe, which fails harmlessly; deploy-addin.ps1 installs instead.
+        $output | Where-Object { $_ -match ': (error|warning) ' -and $_ -notmatch 'RegisterAddIn' } | Write-Host
         & (Join-Path $PSScriptRoot 'deploy-addin.ps1') -Configuration Debug
     }
 
@@ -458,17 +470,34 @@ function Invoke-ProControl {
     Uses a control as a click would: invokes a button, selects a tab or list item,
     toggles a check box, or expands (or collapses) a menu or drop-down.
 
+    .PARAMETER Expand
+    Opens the control's drop-down instead of invoking it: a split button's
+    Invoke runs its main action, such as SoundCharts_PaletteSplitButton's Day.
+
     .EXAMPLE
     Invoke-ProControl -Id SoundCharts_AboutButton
+
+    .EXAMPLE
+    Invoke-ProControl -Id SoundCharts_PaletteSplitButton -Expand
     #>
     [CmdletBinding()]
     param(
         [string] $Id,
         [string] $Name,
-        [string] $Within
+        [string] $Within,
+        [switch] $Expand
     )
     $element = Resolve-ProElement $Id $Name $Within
     $label = "$Id$Name"
+
+    if ($Expand) {
+        $pattern = Get-Pattern $element ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
+        if (-not $pattern) {
+            throw "$label has no drop-down to expand."
+        }
+        $pattern.Expand()
+        return "Expanded $label"
+    }
     if ($pattern = Get-Pattern $element ([System.Windows.Automation.InvokePattern]::Pattern)) {
         $pattern.Invoke(); return "Invoked $label"
     }
