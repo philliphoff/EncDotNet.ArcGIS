@@ -1,6 +1,12 @@
 {
   "repository": "https://github.com/philliphoff/EncDotNet.S100.git",
-  "commit": "b9a19cbec754c121baa4ce16414cd4915f326333",
-  "version": "0.30.2",
-  "runtimeIdentifiers": [ "win-x64", "win-arm64" ]
+  "commit": "2050be026433d9f473401687e4b7a8ab826c0afd",
+  "version": "0.31.0-pin.2050be0",
+  "runtimeIdentifiers": [ "win-x64", "win-arm64" ],
+  "packages": [
+    "EncDotNet.S100",
+    "EncDotNet.S100.Collections",
+    "EncDotNet.S100.Routes.Rtz",
+    "EncDotNet.S100.Datasets.Nis"
+  ]
 }
