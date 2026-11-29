@@ -184,9 +184,10 @@ carries a D16 marker, the CIM custom property `SoundCharts` with the role
 no marker and leaves the group alone. Layer **Properties** > **Source**
 shows the data source as **SoundCharts features**.
 
-Debug builds open the dataset named by `SOUNDCHARTS_DEBUG_FEATURES` through
-the plugin 45 seconds after Pro starts, and log each table's counts, to
-check the plugin without clicking.
+To check the plugin without clicking, the Debug add-in's agent probe action
+`check-features` opens a dataset through it inside Pro and reports each
+table's counts and queries. See
+[Checking a change in ArcGIS Pro](https://github.com/philliphoff/EncDotNet.ArcGIS/blob/main/CONTRIBUTING.md#checking-a-change-in-arcgis-pro).
 
 ## Open questions
 

@@ -217,6 +217,16 @@ internal sealed partial class ChartLayerManager
         }
     }
 
+    /// <summary>Gets the chart server bound to a SoundCharts layer, or <see langword="null"/>.</summary>
+    /// <param name="layerUri">The layer's URI.</param>
+    public ChartServer? ServerOf(string layerUri)
+    {
+        lock (_gate)
+        {
+            return _bindings.TryGetValue(layerUri, out var binding) ? binding.Lease?.Server : null;
+        }
+    }
+
     /// <summary>Reads a layer's SoundCharts marker, or <see langword="null"/>. Runs on the MCT.</summary>
     /// <param name="layer">The layer.</param>
     internal static ChartLayerMarker? ReadMarker(Layer layer)

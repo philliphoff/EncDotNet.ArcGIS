@@ -37,23 +37,7 @@ internal static class AddSoundChartsData
         progress.Show();
         try
         {
-            var inspections = await Task.Run(() => InspectAsync(paths));
-            var warnings = inspections.SelectMany(i => i.Warnings).ToList();
-            foreach (var warning in warnings)
-            {
-                AddInLog.Write(LogLevel.Warning, $"Add SoundCharts Data: {warning}");
-            }
-
-            ChartLayerManager.AddOutcome? outcome = null;
-            if (inspections.Any(i => i.Datasets.Count > 0))
-            {
-                outcome = await ChartLayerManager.Instance.AddAsync(map, inspections);
-                if (outcome is { IsNewChart: true, DatasetCount: > 0 })
-                {
-                    await ChartLayerManager.ZoomToAsync(view, inspections.SelectMany(i => i.Datasets));
-                }
-            }
-
+            var (outcome, warnings) = await AddAsync(view, map, paths);
             progress.Hide();
             Report(outcome, warnings);
         }
@@ -71,6 +55,39 @@ internal static class AddSoundChartsData
         {
             progress.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Adds the datasets in <paramref name="paths"/> to <paramref name="map"/>
+    /// without any UI: what <see cref="RunAsync"/> does before it reports.
+    /// </summary>
+    /// <param name="view">The map view to zoom when the chart is new.</param>
+    /// <param name="map">The view's map.</param>
+    /// <param name="paths">Files, exchange sets or folders.</param>
+    /// <returns>What was added, or <see langword="null"/> when no dataset was found, and the warnings.</returns>
+    internal static async Task<(ChartLayerManager.AddOutcome? Outcome, IReadOnlyList<string> Warnings)> AddAsync(
+        MapView view,
+        Map map,
+        IReadOnlyList<string> paths)
+    {
+        var inspections = await Task.Run(() => InspectAsync(paths));
+        var warnings = inspections.SelectMany(i => i.Warnings).ToList();
+        foreach (var warning in warnings)
+        {
+            AddInLog.Write(LogLevel.Warning, $"Add SoundCharts Data: {warning}");
+        }
+
+        ChartLayerManager.AddOutcome? outcome = null;
+        if (inspections.Any(i => i.Datasets.Count > 0))
+        {
+            outcome = await ChartLayerManager.Instance.AddAsync(map, inspections);
+            if (outcome is { IsNewChart: true, DatasetCount: > 0 })
+            {
+                await ChartLayerManager.ZoomToAsync(view, inspections.SelectMany(i => i.Datasets));
+            }
+        }
+
+        return (outcome, warnings);
     }
 
     private static async Task<List<DatasetInspection>> InspectAsync(IReadOnlyList<string> paths)
