@@ -55,6 +55,13 @@ public sealed class SoundChartsFolders
     /// </summary>
     public string ExchangeSets => Path.Combine(Root, "exchange-sets");
 
+    /// <summary>
+    /// Gets the folder NIS previews write their cells to, one subfolder per
+    /// geodatabase and version, kept across sessions because saved preview
+    /// layers name the cells.
+    /// </summary>
+    public string NisPreviews => Path.Combine(Root, "nis-previews");
+
     /// <summary>Gets the default folders for the running process.</summary>
     public static SoundChartsFolders ForCurrentProcess() => new(
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SoundCharts", "ArcGIS"),

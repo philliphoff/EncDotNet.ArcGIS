@@ -744,6 +744,24 @@ public static class Strings
     /// <summary>Gets the progress text while datasets are read.</summary>
     public static string Features_ProgressReading => Get(nameof(Features_ProgressReading));
 
+    /// <summary>Gets the title of Preview NIS as Chart's messages.</summary>
+    public static string Nis_Title => Get(nameof(Nis_Title));
+
+    /// <summary>Gets the progress text while a NIS is read and translated.</summary>
+    public static string Nis_ProgressReading => Get(nameof(Nis_ProgressReading));
+
+    /// <summary>Gets the message when the selected layer isn't in a geodatabase; {0} is the layer name.</summary>
+    public static string Nis_NotGeodatabase => Get(nameof(Nis_NotGeodatabase));
+
+    /// <summary>Gets the message when the selected layer's geodatabase isn't an S-57 NIS; {0} is the layer name.</summary>
+    public static string Nis_NotNis => Get(nameof(Nis_NotNis));
+
+    /// <summary>Gets the message when the NIS has no features with a source cell (DSNM).</summary>
+    public static string Nis_NoCells => Get(nameof(Nis_NoCells));
+
+    /// <summary>Gets the message when a preview failed; {0} is the reason.</summary>
+    public static string Nis_Failed => Get(nameof(Nis_Failed));
+
     /// <summary>Gets the warning for a dataset without features: <c>{0}</c> is the dataset, <c>{1}</c> its product.</summary>
     public static string Features_NotFeatures => Get(nameof(Features_NotFeatures));
 

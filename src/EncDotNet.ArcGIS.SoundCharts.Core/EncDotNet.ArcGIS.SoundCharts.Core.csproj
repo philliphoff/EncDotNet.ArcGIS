@@ -17,6 +17,8 @@
          read datasets with EncDotNet.S100, in-process like Object
          information: light, read-only work. -->
     <PackageReference Include="EncDotNet.S100" />
+    <!-- NIS preview: the NIS model and its translation to S-57 cells. -->
+    <PackageReference Include="EncDotNet.S100.Datasets.Nis" />
   </ItemGroup>
 
   <ItemGroup>

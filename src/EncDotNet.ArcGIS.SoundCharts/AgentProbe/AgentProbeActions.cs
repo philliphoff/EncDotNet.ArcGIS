@@ -36,6 +36,9 @@ internal static class AgentProbeActions
         ["set-map-time"] = ("{time} sets the active view's map time to an ISO 8601 instant, or clears it when null", SetMapTimeAsync),
         ["export-map"] = ("{path, resolution?} exports the active map view to a PNG, as Pro draws it, whatever covers the window", ExportMapAsync),
         ["execute-command"] = ("{id} runs a DAML command, such as SoundCharts_AboutButton, as its button would", ExecuteCommandAsync),
+        ["add-layer"] = ("{path} adds a geodatabase feature class, table or layer file as an ordinary Pro layer", AddLayerAsync),
+        ["edit-features"] = ("{layer, where, delete?, attributes?} deletes, or sets attributes on, the layer's features matching where, in one edit operation as an editor would", EditFeaturesAsync),
+        ["preview-nis"] = ("{layer} starts Preview NIS as Chart on the named feature layer of an S-57 NIS, without its dialogs", PreviewNisAsync),
         ["check-features"] = ("{path} opens a dataset through the SoundCharts features plugin datasource and counts and queries each table", CheckFeaturesAsync),
     };
 
@@ -77,6 +80,97 @@ internal static class AgentProbeActions
             failures = outcome?.Failures ?? [],
             warnings,
         };
+    }
+
+    private static async Task<object> AddLayerAsync(JsonElement arguments)
+    {
+        var view = ActiveView();
+        var path = String(arguments, "path") ?? throw new AgentProbeException("add-layer needs {\"path\": \"...\"}.");
+        var layer = await QueuedTask.Run(() => LayerFactory.Instance.CreateLayer(new Uri(path), view.Map))
+            ?? throw new AgentProbeException("Pro made no layer of " + path + ".");
+        return new { name = layer.Name, uri = layer.URI };
+    }
+
+    private static async Task<object> EditFeaturesAsync(JsonElement arguments)
+    {
+        var view = ActiveView();
+        var layerName = String(arguments, "layer") ?? throw new AgentProbeException("edit-features needs a layer.");
+        var where = String(arguments, "where") ?? throw new AgentProbeException("edit-features needs a where clause.");
+        var delete = arguments.TryGetProperty("delete", out var d) && d.ValueKind == JsonValueKind.True;
+        var attributes = arguments.TryGetProperty("attributes", out var a) && a.ValueKind == JsonValueKind.Object
+            ? a.EnumerateObject().ToDictionary(p => p.Name, p => (object?)(p.Value.ValueKind switch
+            {
+                JsonValueKind.Number => p.Value.GetDouble(),
+                JsonValueKind.Null => null,
+                _ => p.Value.ToString(),
+            }))
+            : [];
+        if (!delete && attributes.Count == 0)
+        {
+            throw new AgentProbeException("edit-features needs delete: true or attributes.");
+        }
+
+        return await QueuedTask.Run(() =>
+        {
+            var layer = view.Map.GetLayersAsFlattenedList().OfType<FeatureLayer>()
+                .FirstOrDefault(l => string.Equals(l.Name, layerName, StringComparison.OrdinalIgnoreCase))
+                ?? throw new AgentProbeException("The active map has no feature layer " + layerName + ".");
+            var ids = new List<long>();
+            using (var cursor = layer.Search(new QueryFilter { WhereClause = where }))
+            {
+                while (cursor.MoveNext())
+                {
+                    using var row = cursor.Current;
+                    ids.Add(row.GetObjectID());
+                }
+            }
+
+            if (ids.Count == 0)
+            {
+                return (object)new { edited = 0, succeeded = true };
+            }
+
+            var operation = new ArcGIS.Desktop.Editing.EditOperation { Name = "Agent probe edit" };
+            if (delete)
+            {
+                operation.Delete(layer, ids);
+            }
+            else
+            {
+                foreach (var id in ids)
+                {
+                    operation.Modify(layer, id, attributes);
+                }
+            }
+
+            var succeeded = operation.Execute();
+            return (object)new { edited = ids.Count, succeeded, error = operation.ErrorMessage };
+        });
+    }
+
+    private static async Task<object> PreviewNisAsync(JsonElement arguments)
+    {
+        var view = ActiveView();
+        var layerName = String(arguments, "layer") ?? throw new AgentProbeException("preview-nis needs {\"layer\": \"...\"}.");
+        var layer = await QueuedTask.Run(() => view.Map.GetLayersAsFlattenedList().OfType<FeatureLayer>()
+            .FirstOrDefault(l => string.Equals(l.Name, layerName, StringComparison.OrdinalIgnoreCase)))
+            ?? throw new AgentProbeException($"The active map has no feature layer \"{layerName}\".");
+        try
+        {
+            var (outcome, warnings) = await Nis.NisPreviewManager.Instance.StartAsync(view, layer);
+            return new
+            {
+                added = outcome?.DatasetCount ?? 0,
+                group = outcome?.GroupName,
+                isNewChart = outcome?.IsNewChart,
+                failures = outcome?.Failures ?? [],
+                warnings,
+            };
+        }
+        catch (Nis.NisPreviewException ex)
+        {
+            throw new AgentProbeException(ex.Message);
+        }
     }
 
     private static async Task<object> WaitServersAsync(JsonElement arguments)

@@ -20,6 +20,8 @@
           href: design/plugin-datasource.md
         - name: Map time
           href: design/map-time.md
+        - name: NIS preview
+          href: design/nis-preview.md
         - name: Exporting layouts
           href: design/chart-export.md
         - name: Native symbology spike

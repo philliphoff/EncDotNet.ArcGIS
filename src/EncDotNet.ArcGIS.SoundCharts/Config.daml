@@ -53,6 +53,7 @@
         <group id="SoundCharts_DataGroup" caption="Data" appearsOnAddInTab="false" keytip="D">
           <splitButton refID="SoundCharts_AddDataSplitButton" size="large" />
           <button refID="SoundCharts_LibraryButton" size="large" />
+          <button refID="SoundCharts_PreviewNis" size="large" />
         </group>
         <!-- Design brief §2.1 and D5: palette, display category and the two quick
              toggles on the tab; everything else on the Options page. A5.
@@ -117,6 +118,12 @@
         <button id="SoundCharts_AddFeatureLayers" className="AddFeatureLayersButton" caption="Add as Feature Layers" keytip="T"
                 loadOnClick="true" condition="esri_mapping_mapPane" largeImage="LayerNew32" smallImage="LayerNew16">
           <tooltip heading="Add as Feature Layers">Add the features of S-101, S-124, S-421 or S-57 datasets, or of an exchange set, to the map as feature layers, one per feature type, for selection, attribute tables, joins and geoprocessing. Pro draws them with its default symbols. Not for navigation.<disabledText>Open a map to add SoundCharts data.</disabledText></tooltip>
+        </button>
+        <!-- NIS preview: an S-57 Nautical Information System read through Pro's
+             geodatabase API, drawn as a chart that follows edits. -->
+        <button id="SoundCharts_PreviewNis" className="PreviewNisButton" caption="Preview NIS as Chart" keytip="N"
+                loadOnClick="true" condition="esri_mapping_singleFeatureLayerSelectedCondition" largeImage="GenericRefresh32" smallImage="GenericRefresh16">
+          <tooltip heading="Preview NIS as Chart">Draw the S-57 Nautical Information System (NIS) that the selected feature layer belongs to as a SoundCharts chart, one S-57 cell per source cell. The chart follows your edits to the NIS, saved or not. Not for navigation.<disabledText>Select one feature layer of an S-57 NIS in Contents.</disabledText></tooltip>
         </button>
         <button id="SoundCharts_OpenWithAddFeatureLayers" className="OpenWithAddFeatureLayersButton" caption="Add as Feature Layers"
                 loadOnClick="true" condition="esri_mapping_mapPane" smallImage="LayerNew16" largeImage="LayerNew32">
@@ -295,6 +302,14 @@
          connections, ENC cells (S-57 and S-101 .000), raster datasets (HDF5)
          and XML documents (CATALOG.XML), and the menu for several selected
          items. Adding to them claims no file type. -->
+    <!-- NIS preview from a layer's context menu in Contents. -->
+    <updateModule refID="esri_mapping">
+      <menus>
+        <updateMenu refID="esri_mapping_layerContextMenu">
+          <insertButton refID="SoundCharts_PreviewNis" separator="true" />
+        </updateMenu>
+      </menus>
+    </updateModule>
     <updateModule refID="esri_geodatabase_module">
       <menus>
         <updateMenu refID="folderGeneralItemMenu">
