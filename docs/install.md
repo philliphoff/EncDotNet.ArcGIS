@@ -54,7 +54,9 @@ tools/deploy-addin.ps1 -Path path\to\EncDotNet.ArcGIS.SoundCharts.esriAddinX -Pl
 
 Each release is signed with the project's self-signed code-signing
 certificate, and has its public certificate, `SoundCharts.cer`, as a release
-asset and in the `.zip`. The same certificate is in the repository at
+asset and in the `.zip`. The certificate's subject is
+`CN=SoundCharts for ArcGIS (self-signed)`, and it's valid until 30 November
+2041. The same certificate is in the repository at
 [`tools/signing/SoundCharts.cer`](https://github.com/philliphoff/EncDotNet.ArcGIS/blob/main/tools/signing/SoundCharts.cer).
 
 The signature shows that the packages haven't changed since the release was
@@ -66,12 +68,11 @@ untrusted. That only matters when Pro's add-in security option is
 To have Pro trust the signature, add the certificate to your trusted root
 certificates:
 
-1. Check that the release's `SoundCharts.cer` is the one in the repository.
-   These commands print the same thumbprint for both:
+1. Check the release's `SoundCharts.cer`. This prints its thumbprint, which
+   must be `B57AD2204444FF8921480DB2EF5DA9965E0E8B88`:
 
    ```powershell
    (Get-PfxCertificate path\to\SoundCharts.cer).Thumbprint
-   (Get-PfxCertificate path\to\clone\tools\signing\SoundCharts.cer).Thumbprint
    ```
 
 2. Add it to the current user's trusted root certificates, and accept the
