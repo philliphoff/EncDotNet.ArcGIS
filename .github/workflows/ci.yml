@@ -18,6 +18,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      signed: ${{ steps.sign.outputs.signed }}
 
     steps:
       - uses: actions/checkout@v7
@@ -86,6 +87,43 @@ jobs:
           /m
           /nologo
           /bl:msbuild.binlog
+
+      - name: Sign the packages
+        # Release tags only. Signs both packages with the self-signed
+        # certificate in the SIGNING_PFX secret (a base64 .pfx), after checking
+        # it's the one committed at tools/signing/SoundCharts.cer. Until the
+        # secret is set, releases go out unsigned with a warning. See
+        # CONTRIBUTING.md, "Sign releases".
+        id: sign
+        if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+        shell: pwsh
+        env:
+          SIGNING_PFX: ${{ secrets.SIGNING_PFX }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: |
+          if (-not $env:SIGNING_PFX) {
+            Write-Output '::warning::The SIGNING_PFX secret is not set, so the packages are not signed.'
+            'signed=false' >> $env:GITHUB_OUTPUT
+            return
+          }
+          $pfx = Join-Path $env:RUNNER_TEMP 'soundcharts-signing.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGNING_PFX))
+          try {
+            tools/sign-packages.ps1 -PfxPath $pfx
+          } finally {
+            Remove-Item -Force $pfx
+          }
+          'signed=true' >> $env:GITHUB_OUTPUT
+
+      - name: Upload the signing certificate
+        # The public certificate the release was signed with, for the release
+        # job to attach.
+        if: steps.sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: signing-certificate
+          path: tools/signing/SoundCharts.cer
+          if-no-files-found: error
 
       - name: Check out EncDotNet.S100 test datasets
         # Object information's coverage tests (S-102, S-104, S-111), Add
@@ -195,18 +233,43 @@ jobs:
           name: addin
           path: addin
 
+      - name: Download the signing certificate
+        if: needs.build.outputs.signed == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: signing-certificate
+          path: certificate
+
       - name: Archive the add-in
         # One versioned .zip with both packages, beside the packages
         # themselves: tools/deploy-addin.ps1 and the install docs use their
-        # unversioned names.
+        # unversioned names. A signed release also has the public
+        # certificate it was signed with, in the .zip and beside it.
+        id: archive
         env:
           VERSION: ${{ needs.build.outputs.version }}
+          SIGNED: ${{ needs.build.outputs.signed }}
         run: |
           mkdir release
           find addin -type f \( -name '*.esriAddinX' -o -name '*.esriPlugin' \) -exec cp {} release/ \;
           test -f release/EncDotNet.ArcGIS.SoundCharts.esriAddinX
           test -f release/EncDotNet.ArcGIS.SoundCharts.Features.esriPlugin
-          (cd release && zip -X "SoundCharts-for-ArcGIS-${VERSION}.zip" *.esriAddinX *.esriPlugin)
+          files="release/SoundCharts-for-ArcGIS-*.zip
+          release/EncDotNet.ArcGIS.SoundCharts.esriAddinX
+          release/EncDotNet.ArcGIS.SoundCharts.Features.esriPlugin"
+          if [ "$SIGNED" = 'true' ]; then
+            cp certificate/SoundCharts.cer release/
+            files="$files
+          release/SoundCharts.cer"
+            (cd release && zip -X "SoundCharts-for-ArcGIS-${VERSION}.zip" *.esriAddinX *.esriPlugin SoundCharts.cer)
+          else
+            (cd release && zip -X "SoundCharts-for-ArcGIS-${VERSION}.zip" *.esriAddinX *.esriPlugin)
+          fi
+          {
+            echo 'files<<EOF'
+            echo "$files"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
           ls -l release
 
       - name: Create GitHub release
@@ -216,10 +279,7 @@ jobs:
           generate_release_notes: true
           # A tag with a suffix (v1.2.0-rc.1) is a prerelease.
           prerelease: ${{ contains(github.ref_name, '-') }}
-          files: |
-            release/SoundCharts-for-ArcGIS-*.zip
-            release/EncDotNet.ArcGIS.SoundCharts.esriAddinX
-            release/EncDotNet.ArcGIS.SoundCharts.Features.esriPlugin
+          files: ${{ steps.archive.outputs.files }}
           fail_on_unmatched_files: true
 
   format:

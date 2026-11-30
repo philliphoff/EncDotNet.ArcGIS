@@ -5,7 +5,8 @@
        can sign without Esri's tool and its message boxes. Worked out by
        observing and comparing packages signed by Esri's tool with this
        tool's output, not from Esri documentation or source; see the comment
-       at the top of Program.cs. Not part of the add-in or its packages. -->
+       at the top of Program.cs. Not part of the add-in or its packages.
+       CI signs release packages with it through tools/sign-packages.ps1. -->
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>Exe</OutputType>

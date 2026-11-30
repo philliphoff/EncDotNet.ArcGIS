@@ -58,6 +58,10 @@ tools/
   deploy-addin.ps1                     # Installs the .esriAddinX for the current user
   pro-driver.psm1                      # Starts Pro with the Debug add-in and drives it (pro-evaluation skill)
   set-addin-version.ps1                # Stamps a release version into Config.daml and Config.xml (CI, tag builds)
+  PackageSigner/                       # Signs .esriAddinX/.esriPlugin packages like ArcGISSignAddIn.exe, without Pro
+  sign-packages.ps1                    # Signs both packages with a .pfx (CI, tag builds; CONTRIBUTING.md "Sign releases")
+  new-signing-certificate.ps1          # Creates the self-signed signing certificate (once, on Windows)
+  signing/SoundCharts.cer              # The public signing certificate, attached to signed releases
 docs/                                  # DocFX site (docfx.json, docs/toc.yml): user docs, style guides, design notes (docs/design/)
 ```
 

@@ -66,3 +66,8 @@ __pycache__/
 
 # DocFX output
 _site/
+
+# Signing keys: never commit a private key (tools/new-signing-certificate.ps1).
+*.pfx
+*.pfx.base64
+*.p12
