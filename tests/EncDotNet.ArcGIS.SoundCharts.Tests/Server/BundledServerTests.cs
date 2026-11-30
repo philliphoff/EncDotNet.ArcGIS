@@ -67,7 +67,7 @@ public class BundledServerTests
             Assert.False(await probe.IsHealthyAsync(first, Token));
 
             // Restart on request.
-            Assert.True(await server.RestartAsync(Token));
+            Assert.True(await server.RestartAsync(Token), Describe(server, log));
             Assert.NotEqual(second, server.Endpoint);
             var lastProcess = Assert.IsType<int>(server.ProcessId);
 
@@ -82,6 +82,11 @@ public class BundledServerTests
             pool.KillAll();
         }
     }
+
+    // Why a start failed, with the server's log, for a failure on CI.
+    private static string Describe(ChartServer server, SoundChartsLog log)
+        => $"{server.State}: {server.FailureReason}{Environment.NewLine}"
+            + string.Join(Environment.NewLine, log.Snapshot().TakeLast(30).Select(e => $"{e.Level} [{e.Source}] {e.Message}"));
 
     private static bool HasExited(int processId)
     {
