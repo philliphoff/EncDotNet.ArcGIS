@@ -79,6 +79,25 @@ namespace ProDriver
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hwnd);
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int command);
+        [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+        [DllImport("user32.dll")] private static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extraInfo);
+
+        /// <summary>
+        /// Clicks the mouse at a screen point after bringing Pro to the front:
+        /// for controls whose UI Automation patterns don't act as a click does,
+        /// such as Contents items, whose Select doesn't change Pro's selection.
+        /// </summary>
+        public static void Click(IntPtr mainWindow, int x, int y, bool right)
+        {
+            if (IsIconic(mainWindow)) { ShowWindow(mainWindow, 9); }
+            SetForegroundWindow(mainWindow);
+            System.Threading.Thread.Sleep(200);
+            SetCursorPos(x, y);
+            System.Threading.Thread.Sleep(50);
+            uint down = right ? 0x0008u : 0x0002u, up = right ? 0x0010u : 0x0004u;
+            mouse_event(down, 0, 0, 0, UIntPtr.Zero);
+            mouse_event(up, 0, 0, 0, UIntPtr.Zero);
+        }
 
         /// <summary>
         /// Captures the process's windows. From the screen (the default), Pro
@@ -321,6 +340,9 @@ function Stop-ProSession {
     $process = Get-Process -Id $session.processId -ErrorAction SilentlyContinue
     if ($process -and $process.ProcessName -eq 'ArcGISPro') {
         Stop-Process -Id $process.Id -Force
+        # Stop-Process returns before the process has gone; wait, so a
+        # Start-ProSession straight after doesn't find it still running.
+        try { $process.WaitForExit(60000) | Out-Null } catch { }
         Write-Host "Stopped ArcGIS Pro (process $($process.Id))."
     }
     Remove-Item -LiteralPath $script:SessionFile -Force
@@ -477,18 +499,42 @@ function Invoke-ProControl {
     .EXAMPLE
     Invoke-ProControl -Id SoundCharts_AboutButton
 
+    .PARAMETER Click
+    Clicks the mouse at the control's centre instead of using its UI
+    Automation patterns, with Pro brought to the front. Use it where a
+    pattern doesn't act as a click does: selecting a layer in Contents
+    (mappingTOCItem_FeatureLayer_<name>) needs a click.
+
+    .PARAMETER RightClick
+    Right-clicks the control's centre, to open its context menu.
+
     .EXAMPLE
     Invoke-ProControl -Id SoundCharts_PaletteSplitButton -Expand
+
+    .EXAMPLE
+    Invoke-ProControl -Id mappingTOCItem_FeatureLayer_AidsToNavigationP -Click
     #>
     [CmdletBinding()]
     param(
         [string] $Id,
         [string] $Name,
         [string] $Within,
-        [switch] $Expand
+        [switch] $Expand,
+        [switch] $Click,
+        [switch] $RightClick
     )
     $element = Resolve-ProElement $Id $Name $Within
     $label = "$Id$Name"
+
+    if ($Click -or $RightClick) {
+        $bounds = $element.Current.BoundingRectangle
+        if ($bounds.IsEmpty) {
+            throw "$label isn't on screen; scroll it into view first."
+        }
+        $mainWindow = [IntPtr](Get-Process -Id (Get-ProProcessId)).MainWindowHandle
+        [ProDriver.Native]::Click($mainWindow, [int]($bounds.X + $bounds.Width / 2), [int]($bounds.Y + $bounds.Height / 2), [bool]$RightClick)
+        return "$(if ($RightClick) { 'Right-clicked' } else { 'Clicked' }) $label"
+    }
 
     if ($Expand) {
         $pattern = Get-Pattern $element ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)

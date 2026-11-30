@@ -50,6 +50,14 @@ until the probe says Pro is ready, and chooses **Start without a
 template** for an untitled project with nothing to save. `-NoBuild` skips
 the build; `-NoProject` stays on the start page; `-RestoreConfigFile`
 restores through another `NuGet.Config`, such as a package mirror's.
+While `tools/s100-server.json` lists `packages`, run `tools/build-server.ps1`
+first, and give a mirror's config the `artifacts/s100-packages` source for
+`EncDotNet.S100*` too.
+
+For an S-57 NIS, Esri's sample `TUTORIAL_NIS.gdb` comes from EncDotNet.S100's
+`tools/nis-fixtures/fetch-tutorial-nis.sh` (into
+`~/.cache/encdotnet-nis-fixtures`); its feature classes are in the
+`Nautical` feature dataset.
 
 The session is kept in `artifacts/pro-session/session.json`, so each
 command can run in a new PowerShell process: import the module in each.
@@ -62,7 +70,7 @@ or the checkout `tools/build-server.ps1` makes in
 | Command | Use |
 |---|---|
 | `Get-ProUiTree [-Root id\|name] [-Depth n] [-Filter text]` | What's on screen: each element's type, `#id`, `'name'`, class and patterns (`Invoke`, `Toggle`, `Value`, `ExpandCollapse`, `SelectionItem`). `-Filter` prints matches with their paths. Start here. |
-| `Invoke-ProControl -Id id \| -Name name [-Within id\|name] [-Expand]` | Click: invoke a button, select a tab or item, toggle a check box, expand a menu. `-Expand` opens a split button's menu instead of running its main action. |
+| `Invoke-ProControl -Id id \| -Name name [-Within id\|name] [-Expand] [-Click] [-RightClick]` | Click: invoke a button, select a tab or item, toggle a check box, expand a menu. `-Expand` opens a split button's menu instead of running its main action. `-Click` and `-RightClick` click the mouse at the control's centre, for controls whose patterns don't act as a click does (below). |
 | `Set-ProValue -Id id -Value text` | Type into an edit box, such as a file dialog's `nameEditBox`. |
 | `Wait-ProElement -Id id [-TimeoutSeconds n]` | Wait for a dialog, pane or control to appear. |
 | `Get-ProWindow` | Pro's windows and open dialogs (`BrowseDialogWindow` for **Add Data**). |
@@ -78,6 +86,9 @@ Probe actions (`Get-SoundChartsProbeAction` lists them):
 |---|---|
 | `new-map` | `{name?}`: a map without a basemap, open in the active view. |
 | `add-data` | `{paths: [...]}`: as **Add SoundCharts Data**, without its dialogs; returns warnings and failures. |
+| `add-layer` | `{path}`: a geodatabase feature class, table or layer file as an ordinary Pro layer. A feature class in a feature dataset needs the dataset in its path (`x.gdb\Nautical\AidsToNavigationP`). |
+| `edit-features` | `{layer, where, delete?, attributes?}`: deletes, or sets attributes on, the features matching `where`, in one edit operation, as an editor would. |
+| `preview-nis` | `{layer}`: **Preview NIS as Chart** on a feature layer of an S-57 NIS, without its dialogs. |
 | `wait-servers` | `{timeoutSeconds?}`: until every SoundCharts layer's chart server runs (or failed). |
 | `wait-draw` | `{timeoutSeconds?, quietMs?}`: redraw and wait until Pro finishes drawing and starts no new pass for `quietMs` (1000): late WMTS tiles start another pass. |
 | `zoom` | `{xmin, ymin, xmax, ymax, wkid?}`, `{scale}` or `{layer}`. |
@@ -108,6 +119,17 @@ Invoke-ProControl -Id SoundCharts_PaletteSplitButton -Expand   # opens the palet
 Invoke-ProControl -Id SoundCharts_PaletteNight
 Invoke-SoundChartsProbe wait-draw
 (Get-SoundChartsState).layers | Select-Object name, @{ n = 'style'; e = { $_.wmts.style } }
+```
+
+A layer in **Contents**: its tree item is `mappingTOCItem_<type>_<name>`
+(`mappingTOCItem_FeatureLayer_AidsToNavigationP`), deeper than
+`Get-ProUiTree`'s default depth (use `-Root esri_core_contentsDockPane
+-Depth 14`). UI Automation's select doesn't change Pro's layer selection,
+so click the item's name text; the item's centre can be a legend row.
+
+```powershell
+Invoke-ProControl -Id ReadOnlyText -Within mappingTOCItem_FeatureLayer_AidsToNavigationP -Click
+Invoke-ProControl -Id ReadOnlyText -Within mappingTOCItem_FeatureLayer_AidsToNavigationP -RightClick   # its context menu
 ```
 
 A file dialog: set its name box to the path and press OK.

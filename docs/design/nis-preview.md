@@ -1,0 +1,105 @@
+# NIS preview
+
+How **Preview NIS as Chart** draws an S-57 Nautical Information System
+(NIS), the geodatabase Esri's ArcGIS Maritime keeps a hydrographic office's
+production chart data in, as a SoundCharts chart that follows edits. It is
+the add-in half of EncDotNet.S100's NIS work
+([philliphoff/EncDotNet.S100#1758](https://github.com/philliphoff/EncDotNet.S100/issues/1758),
+follow-up 4).
+
+## The problem
+
+EncDotNet.S100 reads an NIS file geodatabase with its own managed reader
+and translates it to S-57 cells (`NisToS57Translator`), and `s100 tiles
+serve` opens a `.gdb` directly
+([#1778](https://github.com/philliphoff/EncDotNet.S100/pull/1778)). That
+covers a file geodatabase's saved state only. In Pro, an NIS is also
+mobile or enterprise, versioned, and edited: the chart a cartographer
+wants to see is the one their unsaved edits make.
+
+Pro's geodatabase API (`ArcGIS.Core.Data`) reads all of those as Pro sees
+them, but only inside Pro's process. The chart server runs outside it.
+
+## What the preview does
+
+1. The user selects a feature layer of the NIS in **Contents** and
+   chooses **Preview NIS as Chart**, on the **SoundCharts** tab or the
+   layer's context menu. The command is enabled when one feature layer is
+   selected (`esri_mapping_singleFeatureLayerSelectedCondition`).
+2. On the MCT, `ProNisReader` opens the layer's geodatabase and reads every
+   NIS feature class (the tables with `FCSubtype` and `LNAM` fields, and
+   `PLTS_COLLECTIONS`) and `PLTS_FREL` into EncDotNet.S100's NIS model, in
+   memory. Geometry is projected to WGS 84 when it isn't, and curves are
+   densified.
+3. Off the MCT, `NisPreviewCells.Write` translates each source cell
+   (`DSNM`) with `NisToS57Translator` and writes it as an S-57 base cell to
+   `%LOCALAPPDATA%\SoundCharts\ArcGIS\nis-previews\{key hash}\`. The key
+   is the geodatabase's connection string and, for a versioned one, its
+   current version.
+4. The cells are added like any other data, through
+   `AddSoundChartsData.AddAsync`, so the chart server, palettes, mariner
+   settings and Object information all work unchanged.
+5. `EditCompletedEvent` reports each edit operation, undo, redo, discard,
+   reconcile and post. For the previews whose geodatabase an edit touched,
+   the add-in waits a second for more edits, reads and translates the NIS
+   again, and rewrites only the cells whose bytes changed. If any changed,
+   it restarts the preview's chart server. The new render key
+   (`DataRevision` covers the cell files) gives the layer a new URL, so
+   Pro's tile cache doesn't show the old chart.
+
+Row mapping lives in `NisRows` in `EncDotNet.ArcGIS.SoundCharts.Core`,
+without the Pro API. It follows EncDotNet.S100's `FileGdbNisSource`: a row's
+object class is its subtype name's S-57 acronym (`BOYSPP_BuoySpecialPurpose`
+gives `BOYSPP`), and values are normalized to the types that source gives.
+A test translates Esri's sample NIS through `NisRows` and through
+`FileGdbNisSource` and checks that the cells are byte-for-byte the same.
+
+## Decisions
+
+- **Cells as files, not a `.gdb` path.** The server could open a file
+  geodatabase itself, but not unsaved edits, mobile or enterprise data.
+  Writing cells keeps the server on its ordinary S-57 path.
+- **Translate in Pro's process.** The translation is light, managed work,
+  like Object information. Reading has to be in Pro; translating there too
+  avoids a second format between the two.
+- **Read everything on each rebuild.** An edit can move features between
+  cells or change relationships, and `EditCompletedEventArgs` doesn't
+  always say which rows changed. A rebuild of Esri's sample (12,000
+  features) took 12 to 15 seconds after the edit on the development VM.
+  Rewriting only changed cells keeps the server's tile cache for the rest.
+- **Restart, don't refresh.** The add-in runs servers with `--refresh 0`
+  and restarts them when their data changes, as for any chart.
+
+## Packaging
+
+`EncDotNet.S100.Datasets.Nis` isn't in an EncDotNet.S100 release yet, so
+the chart server pin lists it under `packages` and `tools/build-server.ps1`
+packs it from the pinned commit. See
+[Building](https://github.com/philliphoff/EncDotNet.ArcGIS/blob/main/CONTRIBUTING.md#the-chart-server).
+
+## Checked in Pro
+
+Pro 3.8.1 on an Arm64 VM, with Esri's sample NIS (`TUTORIAL_NIS.gdb`,
+downloaded by EncDotNet.S100's `tools/nis-fixtures/fetch-tutorial-nis.sh`):
+
+- Starting the preview from `AidsToNavigationP` wrote `US5CA98M` and
+  `US5NY1DM` and drew Lake Tahoe as a SoundCharts chart.
+- Deleting two aids to navigation rebuilt one cell, restarted the server,
+  and the chart no longer showed them. Two attribute edits each rebuilt
+  one cell.
+- Starting the preview again from the layer's context menu added no second
+  chart.
+
+## Open questions
+
+- **After Pro restarts**, a saved preview draws its cells as last written
+  and doesn't follow edits until the preview is started again.
+- **A new source cell** added while previewing is written, but not added
+  to the chart; start the preview again.
+- **Once, a rebuild after a delete found no change**; it didn't happen
+  again in later runs. Watch for it.
+- **Large NIS.** A production NIS is far larger than the sample. Reading
+  only the edited cell's rows (a `DSNM` where clause) would make rebuilds
+  cheaper.
+- **Enterprise and versioned** geodatabases are untested: no sample was at
+  hand.

@@ -3,10 +3,11 @@
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <!-- The EncDotNet.S100 packages are released together, so every
-         EncDotNet.S100.* reference uses this one version. Override it on the
-         command line (`-p:EncDotNetS100Version=<version>`) to try another
-         release locally. -->
-    <EncDotNetS100Version Condition="'$(EncDotNetS100Version)' == ''">0.30.2</EncDotNetS100Version>
+         EncDotNet.S100.* reference uses this one version. While it is a
+         -pin prerelease, the packages are packed from the commit in
+         tools/s100-server.json by tools/build-server.ps1, and this must
+         equal that file's version. -->
+    <EncDotNetS100Version Condition="'$(EncDotNetS100Version)' == ''">0.31.0-pin.2050be0</EncDotNetS100Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -18,6 +19,8 @@
     <PackageVersion Include="EncDotNet.S100" Version="$(EncDotNetS100Version)" />
     <!-- The Library pane (A12): dataset collections, indexed without loading. -->
     <PackageVersion Include="EncDotNet.S100.Collections" Version="$(EncDotNetS100Version)" />
+    <!-- NIS preview: the NIS model and its translation to S-57. -->
+    <PackageVersion Include="EncDotNet.S100.Datasets.Nis" Version="$(EncDotNetS100Version)" />
     <!-- Route check (A11): RTZ route files. -->
     <PackageVersion Include="EncDotNet.S100.Routes.Rtz" Version="$(EncDotNetS100Version)" />
     <!-- Test -->

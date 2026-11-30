@@ -1633,4 +1633,22 @@ Choose No to export without it.</value>
   <data name="Tooltip_UkcMargin" xml:space="preserve">
     <value>The under-keel clearance to keep, in metres. Without one, clearance is checked against 0 m.</value>
   </data>
+  <data name="Nis_Title" xml:space="preserve">
+    <value>Preview NIS as Chart</value>
+  </data>
+  <data name="Nis_ProgressReading" xml:space="preserve">
+    <value>Reading the NIS...</value>
+  </data>
+  <data name="Nis_NotGeodatabase" xml:space="preserve">
+    <value>{0} isn't in a geodatabase. Select a feature layer of an S-57 Nautical Information System (NIS).</value>
+  </data>
+  <data name="Nis_NotNis" xml:space="preserve">
+    <value>The geodatabase of {0} isn't an S-57 Nautical Information System (NIS): it has no feature class with FCSubtype and LNAM fields.</value>
+  </data>
+  <data name="Nis_NoCells" xml:space="preserve">
+    <value>The NIS has no features with a source cell name (DSNM), so there's no cell to preview.</value>
+  </data>
+  <data name="Nis_Failed" xml:space="preserve">
+    <value>The NIS preview failed: {0}</value>
+  </data>
 </root>

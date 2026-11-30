@@ -53,6 +53,16 @@ the commit its tag points to and the release version, such as `0.30.2`;
 for a commit ahead of a release, use the version upstream's nightly build
 stamps on it, such as `0.30.2-main.20261123`.
 
+When the add-in also needs EncDotNet.S100 library code that no release
+has, the pin lists those packages under `packages`, and its `version` is a
+`-pin` prerelease such as `0.31.0-pin.2050be0`. The script then also packs
+them, and the projects they reference, into `artifacts/s100-packages`, and
+`nuget.config` restores every `EncDotNet.S100.*` package from there. While
+it does, run the script before the first restore or build;
+`-PackagesOnly` packs without publishing the CLI. `EncDotNetS100Version` in
+`Directory.Packages.props` must equal the pin's `version`. When a release
+has the code, set both to the release and remove `packages`.
+
 To try another `s100` build without rebuilding the add-in, set
 `SOUNDCHARTS_S100_PATH` to its `s100.exe` before starting Pro. *About
 SoundCharts* shows which server runs.

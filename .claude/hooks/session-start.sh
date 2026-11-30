@@ -20,4 +20,17 @@ if ! command -v dotnet >/dev/null 2>&1 || ! dotnet --list-sdks | grep -q '^10\.'
 fi
 
 cd "$CLAUDE_PROJECT_DIR"
+
+# While tools/s100-server.json lists `packages`, the EncDotNet.S100 packages
+# are packed from its commit before the first restore (nuget.config reads
+# artifacts/s100-packages). tools/build-server.ps1 does that; PowerShell comes
+# as a .NET tool.
+if grep -q '"packages"' tools/s100-server.json; then
+  if ! command -v pwsh >/dev/null 2>&1; then
+    dotnet tool install --global PowerShell >/dev/null
+    export PATH="$PATH:$HOME/.dotnet/tools"
+  fi
+  pwsh -NoProfile -File tools/build-server.ps1 -PackagesOnly
+fi
+
 dotnet restore EncDotNet.ArcGIS.slnx --verbosity quiet

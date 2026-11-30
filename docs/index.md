@@ -8,6 +8,10 @@ Pro. It adds a **SoundCharts** tab to the ribbon with commands to:
 - Add S-57 cells, S-1xx datasets and exchange sets to a map as a SoundCharts
   chart (**Add SoundCharts Data**, **Add Folder**), or as feature layers for
   selection, attribute tables and geoprocessing (**Add as Feature Layers**).
+- Draw an S-57 Nautical Information System (NIS), Esri ArcGIS Maritime's
+  production geodatabase, as a SoundCharts chart that follows your edits,
+  saved or not (**Preview NIS as Chart**, with one of its feature layers
+  selected in **Contents**).
   A `.zip` is read as an exchange set, unless it's a dataset of its own: an
   NHC tropical cyclone advisory's forecast zip (`al092022_5day_020.zip`) is
   added as one dataset, with the wind radii and best track zips beside it.

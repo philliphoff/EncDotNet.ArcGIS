@@ -63,13 +63,17 @@ jobs:
       # The add-in bundles a pinned s100 build (design brief D21), pinned to
       # a commit so it can run ahead of the latest EncDotNet.S100 release:
       # tools/build-server.ps1 publishes the CLI from the commit in
-      # tools/s100-server.json. It takes a few minutes, so the result is
+      # tools/s100-server.json. When the pin lists `packages`, it also packs
+      # those EncDotNet.S100 packages into artifacts/s100-packages, which
+      # nuget.config restores from. It takes a few minutes, so the result is
       # cached by commit and script.
       - name: Cache the chart server
         id: server-cache
         uses: actions/cache@v4
         with:
-          path: artifacts/server
+          path: |
+            artifacts/server
+            artifacts/s100-packages
           key: s100-server-${{ steps.server.outputs.commit }}-${{ hashFiles('tools/build-server.ps1', 'tools/s100-server.json') }}
 
       - name: Build the chart server
@@ -133,12 +137,12 @@ jobs:
         # tests (S-57, S-101, S-124, S-421) and the route check tests (S-57,
         # and the S-421 and RTZ route fixtures) use EncDotNet.S100's own test datasets, so no
         # real data is committed here. Cone mode also brings the files at
-        # tests/datasets itself, S101.zip among them. Keep the ref in step
-        # with EncDotNetS100Version.
+        # tests/datasets itself, S101.zip among them. The ref is the chart
+        # server's pinned commit, which EncDotNetS100Version follows.
         uses: actions/checkout@v7
         with:
           repository: philliphoff/EncDotNet.S100
-          ref: v0.30.2
+          ref: ${{ steps.server.outputs.commit }}
           path: s100-datasets
           sparse-checkout: |
             tests/datasets/GRIB2
@@ -297,6 +301,27 @@ jobs:
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
+
+      - name: Read the chart server pin
+        id: server
+        shell: pwsh
+        run: |
+          $pin = Get-Content -Raw tools/s100-server.json | ConvertFrom-Json
+          "commit=$($pin.commit)" >> $env:GITHUB_OUTPUT
+
+      # The EncDotNet.S100 packages the pin lists, as in the build job; the
+      # restore needs them.
+      - name: Cache the pinned packages
+        id: packages-cache
+        uses: actions/cache@v4
+        with:
+          path: artifacts/s100-packages
+          key: s100-packages-${{ steps.server.outputs.commit }}-${{ hashFiles('tools/build-server.ps1', 'tools/s100-server.json') }}
+
+      - name: Pack the pinned packages
+        if: steps.packages-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: tools/build-server.ps1 -PackagesOnly -SourceDirectory "${{ runner.temp }}\s100"
 
       - name: Restore
         run: dotnet restore EncDotNet.ArcGIS.slnx
