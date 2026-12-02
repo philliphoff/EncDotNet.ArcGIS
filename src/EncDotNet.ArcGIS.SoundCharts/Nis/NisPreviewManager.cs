@@ -1,9 +1,13 @@
 using System.Globalization;
 using System.IO;
+using ArcGIS.Core.CIM;
 using ArcGIS.Core.Data;
 using ArcGIS.Core.Data.Exceptions;
 using ArcGIS.Core.Events;
+using ArcGIS.Desktop.Core;
 using ArcGIS.Desktop.Editing.Events;
+using ArcGIS.Desktop.Framework;
+using ArcGIS.Desktop.Framework.Contracts;
 using ArcGIS.Desktop.Framework.Threading.Tasks;
 using ArcGIS.Desktop.Mapping;
 using EncDotNet.SoundCharts.Logging;
@@ -14,7 +18,8 @@ namespace EncDotNet.SoundCharts.Nis;
 /// <summary>
 /// NIS previews: an S-57 Nautical Information System read through Pro's
 /// geodatabase API, translated in-process to S-57 cells, and drawn as a
-/// SoundCharts chart. After each edit to the NIS (unsaved edits, undo and
+/// SoundCharts chart in a map of its own, in a view linked to the one the
+/// NIS is edited in. After each edit to the NIS (unsaved edits, undo and
 /// redo included), the preview rebuilds its cells and restarts its chart
 /// server, so the chart follows the edits.
 /// </summary>
@@ -41,11 +46,12 @@ internal sealed class NisPreviewManager
     public static NisPreviewManager Instance { get; } = new();
 
     /// <summary>
-    /// Previews the NIS that <paramref name="layer"/> reads: writes its cells
-    /// and adds them to <paramref name="view"/>'s map as a chart, then
-    /// follows edits.
+    /// Previews the NIS that <paramref name="layer"/> reads: writes its cells,
+    /// adds them as a chart to the preview's own map, opens that map in a
+    /// view at <paramref name="view"/>'s location and links the two views,
+    /// then follows edits.
     /// </summary>
-    /// <param name="view">The map view.</param>
+    /// <param name="view">The map view the NIS layer is in.</param>
     /// <param name="layer">A feature layer of the NIS.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     /// <returns>What was added, and the problems to report.</returns>
@@ -98,7 +104,97 @@ internal sealed class NisPreviewManager
         }
 
         SubscribeToEdits();
-        return await AddSoundChartsData.AddAsync(view, map, [.. build.Cells.Select(c => c.Path)]).ConfigureAwait(true);
+        var previewView = await OpenPreviewViewAsync(preview, view, map).ConfigureAwait(true);
+        if (previewView?.Map is not { } previewMap)
+        {
+            AddInLog.Write(LogLevel.Warning, $"NIS preview {key}: its map view didn't open.");
+            return (null, []);
+        }
+
+        // The preview view opens at the editing view's camera and the views
+        // are linked, so it isn't zoomed to the chart: that would move the
+        // editing view too.
+        return await AddSoundChartsData.AddAsync(previewView, previewMap, [.. build.Cells.Select(c => c.Path)], zoomToNewChart: false).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// Opens the preview's map in a view, creating the map when the project
+    /// has none for this preview, and links the views. A view that is
+    /// already open is activated rather than opened again.
+    /// </summary>
+    /// <param name="preview">The preview.</param>
+    /// <param name="source">The view the NIS is edited in.</param>
+    /// <param name="sourceMap">That view's map.</param>
+    /// <returns>The preview's map view, or <see langword="null"/> when it didn't open.</returns>
+    private static async Task<MapView?> OpenPreviewViewAsync(Preview preview, MapView source, Map sourceMap)
+    {
+        var name = string.Format(CultureInfo.CurrentCulture, Strings.Nis_MapName, NisPreviewNames.DisplayName(preview.Key));
+        var (previewMap, created) = await QueuedTask.Run(() =>
+        {
+            if (FindMap(preview.MapUri, name) is { } existing)
+            {
+                return (existing, false);
+            }
+
+            var map = MapFactory.Instance.CreateMap(name, MapType.Map, MapViewingMode.Map, Basemap.None);
+            if (sourceMap.SpatialReference is { } spatialReference)
+            {
+                // The same spatial reference, so the linked views line up.
+                map.SetSpatialReference(spatialReference);
+            }
+
+            return (map, true);
+        });
+        preview.MapUri = previewMap.URI;
+        if (created)
+        {
+            AddInLog.Write($"NIS preview {preview.Key}: created the map \"{name}\".");
+        }
+
+        MapView? previewView;
+        if (previewMap.GetMapPanes().FirstOrDefault() is { } open)
+        {
+            (open as Pane)?.Activate();
+            previewView = open.MapView;
+        }
+        else
+        {
+            var pane = await FrameworkApplication.Panes.CreateMapPaneAsync(previewMap, source.Camera, MapViewingMode.Map, null);
+            previewView = pane?.MapView;
+        }
+
+        LinkViews();
+        return previewView;
+    }
+
+    /// <summary>
+    /// Finds the preview's map in the project: by the URI it had in this
+    /// session, else by name (a project saved with a preview and opened
+    /// again). Call on the MCT.
+    /// </summary>
+    private static Map? FindMap(string? uri, string name)
+    {
+        var maps = Project.Current?.GetItems<MapProjectItem>()
+            .Where(i => i.MapType == MapType.Map)
+            .Select(i => i.GetMap())
+            .OfType<Map>()
+            .ToList() ?? [];
+        return maps.FirstOrDefault(m => uri is not null && string.Equals(m.URI, uri, StringComparison.Ordinal))
+            ?? maps.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Links Pro's views by center and scale, unless the user already linked
+    /// them some way. Linking applies to every view, as Pro's own
+    /// <b>Link Views</b> does; the user turns it off there.
+    /// </summary>
+    private static void LinkViews()
+    {
+        if (MapView.LinkMode == LinkMode.None)
+        {
+            MapView.LinkMode = LinkMode.Center | LinkMode.Scale;
+            AddInLog.Write("NIS preview: linked the map views by center and scale.");
+        }
     }
 
     /// <summary>Gets the geodatabase a layer reads, or <see langword="null"/>. Call on the MCT.</summary>
@@ -114,14 +210,14 @@ internal sealed class NisPreviewManager
     /// </summary>
     private static string KeyOf(Geodatabase geodatabase)
     {
-        var key = geodatabase.GetConnectionString();
+        string? versionName = null;
         try
         {
             if (geodatabase.IsVersioningSupported())
             {
                 using var versions = geodatabase.GetVersionManager();
                 using var version = versions.GetCurrentVersion();
-                key += "|" + version.GetName();
+                versionName = version.GetName();
             }
         }
         catch (Exception ex) when (ex is NotSupportedException or GeodatabaseException)
@@ -129,7 +225,7 @@ internal sealed class NisPreviewManager
             // Not versioned after all: the connection is the key.
         }
 
-        return key;
+        return NisPreviewNames.Key(geodatabase.GetConnectionString(), versionName);
     }
 
     private void SubscribeToEdits()
@@ -220,6 +316,9 @@ internal sealed class NisPreviewManager
         public DateOnly IssueDate { get; } = issueDate;
 
         public FeatureLayer? Layer { get; set; }
+
+        /// <summary>Gets or sets the URI of the preview's map, once it has one.</summary>
+        public string? MapUri { get; set; }
 
         public async Task<EncDotNet.SoundCharts.Nis.NisPreviewBuild> WriteAsync(S100.Datasets.Nis.INisSource source, CancellationToken cancellationToken)
         {

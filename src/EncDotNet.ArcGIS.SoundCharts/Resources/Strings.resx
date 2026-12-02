@@ -1651,4 +1651,7 @@ Choose No to export without it.</value>
   <data name="Nis_Failed" xml:space="preserve">
     <value>The NIS preview failed: {0}</value>
   </data>
+  <data name="Nis_MapName" xml:space="preserve">
+    <value>{0} (SoundCharts preview)</value>
+  </data>
 </root>
