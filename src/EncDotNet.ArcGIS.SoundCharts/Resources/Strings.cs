@@ -762,6 +762,9 @@ public static class Strings
     /// <summary>Gets the message when a preview failed; {0} is the reason.</summary>
     public static string Nis_Failed => Get(nameof(Nis_Failed));
 
+    /// <summary>Gets the name of a NIS preview's map; {0} names the NIS.</summary>
+    public static string Nis_MapName => Get(nameof(Nis_MapName));
+
     /// <summary>Gets the warning for a dataset without features: <c>{0}</c> is the dataset, <c>{1}</c> its product.</summary>
     public static string Features_NotFeatures => Get(nameof(Features_NotFeatures));
 

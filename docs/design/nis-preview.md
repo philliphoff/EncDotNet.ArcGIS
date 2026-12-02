@@ -38,7 +38,15 @@ them, but only inside Pro's process. The chart server runs outside it.
    current version.
 4. The cells are added like any other data, through
    `AddSoundChartsData.AddAsync`, so the chart server, palettes, mariner
-   settings and Object information all work unchanged.
+   settings and Object information all work unchanged. They go into a map
+   of the preview's own, named after the NIS (`NisPreviewNames`, for
+   example "TUTORIAL_NIS (SoundCharts preview)"), with the editing map's
+   spatial reference. The map opens in a new view at the editing view's
+   camera, and the add-in links Pro's views by center and scale
+   (`MapView.LinkMode`) unless they're already linked. Starting the preview
+   again activates the open view, or opens the map again if its view was
+   closed. The new view isn't zoomed to the chart: with the views linked,
+   that would move the editing view too.
 5. `EditCompletedEvent` reports each edit operation, undo, redo, discard,
    reconcile and post. For the previews whose geodatabase an edit touched,
    the add-in waits a second for more edits, reads and translates the NIS
@@ -67,6 +75,15 @@ A test translates Esri's sample NIS through `NisRows` and through
   always say which rows changed. A rebuild of Esri's sample (12,000
   features) took 12 to 15 seconds after the edit on the development VM.
   Rewriting only changed cells keeps the server's tile cache for the rest.
+- **A view of its own.** The NIS layers and the chart are different
+  portrayals of the same features. In separate, linked views, the
+  cartographer edits in Pro's view and sees the chart beside it, and
+  neither covers the other. The add-in doesn't choose where the new pane
+  docks, so it opens as a tab; the user drags it beside the editing view
+  once.
+- **Link views only when they aren't linked.** `MapView.LinkMode` applies
+  to every view in Pro. The add-in turns it on when it's off and leaves a
+  setting the user chose; **Link Views** on the **View** tab turns it off.
 - **Restart, don't refresh.** The add-in runs servers with `--refresh 0`
   and restarts them when their data changes, as for any chart.
 
@@ -91,6 +108,13 @@ downloaded by EncDotNet.S100's `tools/nis-fixtures/fetch-tutorial-nis.sh`):
   chart.
 
 ## Open questions
+
+- **The linked view hasn't been checked in Pro yet**: that the new pane
+  opens at the editing view's camera, that linking follows, and that a
+  saved project's preview map is found again by name.
+- **Selection** in the editing view isn't shown in the chart, which is
+  tiles. An overlay of the selected features' geometry on the preview view
+  (`MapView.AddOverlay`) would tie the two together.
 
 - **After Pro restarts**, a saved preview draws its cells as last written
   and doesn't follow edits until the preview is started again.

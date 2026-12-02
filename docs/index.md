@@ -11,7 +11,8 @@ Pro. It adds a **SoundCharts** tab to the ribbon with commands to:
 - Draw an S-57 Nautical Information System (NIS), Esri ArcGIS Maritime's
   production geodatabase, as a SoundCharts chart that follows your edits,
   saved or not (**Preview NIS as Chart**, with one of its feature layers
-  selected in **Contents**).
+  selected in **Contents**). The chart opens in a map of its own, in a view
+  linked to the one you edit in; drag its tab beside that view to see both.
   A `.zip` is read as an exchange set, unless it's a dataset of its own: an
   NHC tropical cyclone advisory's forecast zip (`al092022_5day_020.zip`) is
   added as one dataset, with the wind radii and best track zips beside it.
