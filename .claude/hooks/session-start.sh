@@ -23,14 +23,24 @@ cd "$CLAUDE_PROJECT_DIR"
 
 # While tools/s100-server.json lists `packages`, the EncDotNet.S100 packages
 # are packed from its commit before the first restore (nuget.config reads
-# artifacts/s100-packages). tools/build-server.ps1 does that; PowerShell comes
-# as a .NET tool.
+# artifacts/s100-packages). tools/build-server.ps1 does that, and skips the
+# work when the packages are already at the pinned commit.
+#
+# PowerShell comes as a .NET tool, pinned: the latest PowerShell tool package
+# doesn't install with `dotnet tool install` ("DotnetToolSettings.xml was not
+# found"). 7.5 targets .NET 9 and only the .NET 10 runtime is installed, so
+# pwsh runs with DOTNET_ROLL_FORWARD=Major.
+PWSH_VERSION=7.5.4
+export PATH="$PATH:$HOME/.dotnet/tools"
 if grep -q '"packages"' tools/s100-server.json; then
-  if ! command -v pwsh >/dev/null 2>&1; then
-    dotnet tool install --global PowerShell >/dev/null
-    export PATH="$PATH:$HOME/.dotnet/tools"
+  installed="$(dotnet tool list --global | awk 'tolower($1) == "powershell" { print $2 }')"
+  if [ "$installed" != "$PWSH_VERSION" ]; then
+    if [ -n "$installed" ]; then
+      dotnet tool uninstall --global PowerShell >/dev/null
+    fi
+    dotnet tool install --global PowerShell --version "$PWSH_VERSION" >/dev/null
   fi
-  pwsh -NoProfile -File tools/build-server.ps1 -PackagesOnly
+  DOTNET_ROLL_FORWARD=Major "$HOME/.dotnet/tools/pwsh" -NoProfile -File tools/build-server.ps1 -PackagesOnly
 fi
 
 dotnet restore EncDotNet.ArcGIS.slnx --verbosity quiet
