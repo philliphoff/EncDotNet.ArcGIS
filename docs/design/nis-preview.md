@@ -47,7 +47,16 @@ them, but only inside Pro's process. The chart server runs outside it.
    again activates the open view, or opens the map again if its view was
    closed. The new view isn't zoomed to the chart: with the views linked,
    that would move the editing view too.
-5. `EditCompletedEvent` reports each edit operation, undo, redo, discard,
+5. The features selected in the editing map, in layers of the same NIS
+   (same geodatabase and version), are drawn over the chart as graphic
+   overlays in the preview's view (`NisSelectionOverlay`), in Pro's
+   selection cyan: areas outlined, lines drawn, points as translucent
+   circles. `MapSelectionChangedEvent` redraws them 0.2 seconds after the
+   last change, and so does each edit, so a moved or deleted feature shows
+   in the overlay at once, before the chart's rebuild catches up. At most
+   2,000 features are drawn (`NisSelectionLimit`); the log says how many
+   were left out.
+6. `EditCompletedEvent` reports each edit operation, undo, redo, discard,
    reconcile and post. For the previews whose geodatabase an edit touched,
    the add-in waits a second for more edits, reads and translates the NIS
    again, and rewrites only the cells whose bytes changed. If any changed,
@@ -84,6 +93,11 @@ A test translates Esri's sample NIS through `NisRows` and through
 - **Link views only when they aren't linked.** `MapView.LinkMode` applies
   to every view in Pro. The add-in turns it on when it's off and leaves a
   setting the user chose; **Link Views** on the **View** tab turns it off.
+- **Overlays, not a selection.** The chart is tiles from the chart server,
+  so Pro can't select or highlight its features. Overlays of the editing
+  map's selected shapes need nothing from the server and follow edits at
+  once. They're the shapes as Pro stores them, not as the chart portrays
+  them.
 - **Restart, don't refresh.** The add-in runs servers with `--refresh 0`
   and restarts them when their data changes, as for any chart.
 
@@ -112,9 +126,8 @@ downloaded by EncDotNet.S100's `tools/nis-fixtures/fetch-tutorial-nis.sh`):
 - **The linked view hasn't been checked in Pro yet**: that the new pane
   opens at the editing view's camera, that linking follows, and that a
   saved project's preview map is found again by name.
-- **Selection** in the editing view isn't shown in the chart, which is
-  tiles. An overlay of the selected features' geometry on the preview view
-  (`MapView.AddOverlay`) would tie the two together.
+- **The selection overlay hasn't been checked in Pro yet**: that it
+  follows selection changes and edits, and how 2,000 overlays perform.
 
 - **After Pro restarts**, a saved preview draws its cells as last written
   and doesn't follow edits until the preview is started again.

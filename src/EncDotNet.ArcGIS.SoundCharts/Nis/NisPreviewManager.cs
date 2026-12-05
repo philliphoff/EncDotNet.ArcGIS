@@ -4,12 +4,14 @@ using ArcGIS.Core.CIM;
 using ArcGIS.Core.Data;
 using ArcGIS.Core.Data.Exceptions;
 using ArcGIS.Core.Events;
+using ArcGIS.Core.Geometry;
 using ArcGIS.Desktop.Core;
 using ArcGIS.Desktop.Editing.Events;
 using ArcGIS.Desktop.Framework;
 using ArcGIS.Desktop.Framework.Contracts;
 using ArcGIS.Desktop.Framework.Threading.Tasks;
 using ArcGIS.Desktop.Mapping;
+using ArcGIS.Desktop.Mapping.Events;
 using EncDotNet.SoundCharts.Logging;
 using EncDotNet.SoundCharts.Resources;
 
@@ -21,7 +23,8 @@ namespace EncDotNet.SoundCharts.Nis;
 /// SoundCharts chart in a map of its own, in a view linked to the one the
 /// NIS is edited in. After each edit to the NIS (unsaved edits, undo and
 /// redo included), the preview rebuilds its cells and restarts its chart
-/// server, so the chart follows the edits.
+/// server, so the chart follows the edits. The features selected in the
+/// editing view are drawn over the chart (<see cref="NisSelectionOverlay"/>).
 /// </summary>
 /// <remarks>
 /// A preview is keyed by its geodatabase's connection and version and reads
@@ -34,9 +37,13 @@ internal sealed class NisPreviewManager
     /// <summary>How long after the last edit a rebuild starts, so a burst of edits rebuilds once.</summary>
     private static readonly TimeSpan RebuildDelay = TimeSpan.FromSeconds(1);
 
+    /// <summary>How long after a selection change the overlay is redrawn, so a burst of changes draws once.</summary>
+    private static readonly TimeSpan OverlayDelay = TimeSpan.FromMilliseconds(200);
+
     private readonly object _gate = new();
     private readonly Dictionary<string, Preview> _previews = new(StringComparer.Ordinal);
     private SubscriptionToken? _editsSubscription;
+    private SubscriptionToken? _selectionSubscription;
 
     private NisPreviewManager()
     {
@@ -93,6 +100,7 @@ internal sealed class NisPreviewManager
             }
 
             existing.Layer = layer;
+            existing.SourceMapUri = map.URI;
             preview = existing;
         }
 
@@ -103,7 +111,7 @@ internal sealed class NisPreviewManager
             throw new NisPreviewException(Strings.Nis_NoCells);
         }
 
-        SubscribeToEdits();
+        SubscribeToEvents();
         var previewView = await OpenPreviewViewAsync(preview, view, map).ConfigureAwait(true);
         if (previewView?.Map is not { } previewMap)
         {
@@ -114,7 +122,11 @@ internal sealed class NisPreviewManager
         // The preview view opens at the editing view's camera and the views
         // are linked, so it isn't zoomed to the chart: that would move the
         // editing view too.
-        return await AddSoundChartsData.AddAsync(previewView, previewMap, [.. build.Cells.Select(c => c.Path)], zoomToNewChart: false).ConfigureAwait(true);
+        var added = await AddSoundChartsData.AddAsync(previewView, previewMap, [.. build.Cells.Select(c => c.Path)], zoomToNewChart: false).ConfigureAwait(true);
+
+        // Features already selected when the preview starts.
+        preview.ScheduleOverlay();
+        return added;
     }
 
     /// <summary>
@@ -174,14 +186,22 @@ internal sealed class NisPreviewManager
     /// </summary>
     private static Map? FindMap(string? uri, string name)
     {
-        var maps = Project.Current?.GetItems<MapProjectItem>()
+        var maps = ProjectMaps();
+        return maps.FirstOrDefault(m => uri is not null && string.Equals(m.URI, uri, StringComparison.Ordinal))
+            ?? maps.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal));
+    }
+
+    /// <summary>Finds a map of the project by its URI. Call on the MCT.</summary>
+    private static Map? FindMap(string? uri) =>
+        uri is null ? null : ProjectMaps().FirstOrDefault(m => string.Equals(m.URI, uri, StringComparison.Ordinal));
+
+    /// <summary>Gets the project's 2D maps. Call on the MCT.</summary>
+    private static List<Map> ProjectMaps() =>
+        Project.Current?.GetItems<MapProjectItem>()
             .Where(i => i.MapType == MapType.Map)
             .Select(i => i.GetMap())
             .OfType<Map>()
             .ToList() ?? [];
-        return maps.FirstOrDefault(m => uri is not null && string.Equals(m.URI, uri, StringComparison.Ordinal))
-            ?? maps.FirstOrDefault(m => string.Equals(m.Name, name, StringComparison.Ordinal));
-    }
 
     /// <summary>
     /// Links Pro's views by center and scale, unless the user already linked
@@ -228,11 +248,39 @@ internal sealed class NisPreviewManager
         return NisPreviewNames.Key(geodatabase.GetConnectionString(), versionName);
     }
 
-    private void SubscribeToEdits()
+    private void SubscribeToEvents()
     {
         lock (_gate)
         {
             _editsSubscription ??= EditCompletedEvent.Subscribe(OnEditCompletedAsync);
+            _selectionSubscription ??= MapSelectionChangedEvent.Subscribe(OnSelectionChanged);
+        }
+    }
+
+    private void OnSelectionChanged(MapSelectionChangedEventArgs args)
+    {
+        try
+        {
+            if (args.Map?.URI is not { } uri)
+            {
+                return;
+            }
+
+            List<Preview> previews;
+            lock (_gate)
+            {
+                previews = [.. _previews.Values.Where(p => string.Equals(p.SourceMapUri, uri, StringComparison.Ordinal))];
+            }
+
+            foreach (var preview in previews)
+            {
+                preview.ScheduleOverlay();
+            }
+        }
+        catch (Exception ex)
+        {
+            // The boundary with Pro's event: log rather than let it reach Pro.
+            AddInLog.Write(LogLevel.Error, $"NIS preview: following a selection change failed: {ex}");
         }
     }
 
@@ -295,6 +343,10 @@ internal sealed class NisPreviewManager
             foreach (var preview in previews.Where(p => edited is null || edited.Contains(p.Key)))
             {
                 preview.ScheduleRebuild();
+
+                // An edit can move or delete selected features: Pro's view
+                // shows that at once, and so does the overlay.
+                preview.ScheduleOverlay();
             }
         }
         catch (Exception ex)
@@ -307,7 +359,9 @@ internal sealed class NisPreviewManager
     private sealed class Preview(string key, string folder, DateOnly issueDate)
     {
         private readonly SemaphoreSlim _writing = new(1, 1);
+        private readonly NisSelectionOverlay _overlay = new();
         private CancellationTokenSource? _pending;
+        private CancellationTokenSource? _pendingOverlay;
 
         public string Key { get; } = key;
 
@@ -319,6 +373,109 @@ internal sealed class NisPreviewManager
 
         /// <summary>Gets or sets the URI of the preview's map, once it has one.</summary>
         public string? MapUri { get; set; }
+
+        /// <summary>Gets or sets the URI of the map the preview was started from: the one whose selection is drawn.</summary>
+        public string? SourceMapUri { get; set; }
+
+        /// <summary>Redraws the selection overlay shortly, once a burst of changes ends.</summary>
+        public void ScheduleOverlay()
+        {
+            var next = new CancellationTokenSource();
+            Interlocked.Exchange(ref _pendingOverlay, next)?.Cancel();
+            _ = RefreshOverlayAsync(next.Token);
+        }
+
+        /// <summary>
+        /// Draws the features selected in the source map, from layers of this
+        /// preview's NIS, over the chart in the preview's view; clears the
+        /// overlay when either map or the view is gone.
+        /// </summary>
+        private async Task RefreshOverlayAsync(CancellationToken cancellationToken)
+        {
+            try
+            {
+                await Task.Delay(OverlayDelay, cancellationToken).ConfigureAwait(false);
+                var previewMap = await QueuedTask.Run(() => FindMap(MapUri)).ConfigureAwait(false);
+
+                // Panes belong to the UI thread.
+                var view = previewMap is null || FrameworkApplication.Current is not { } app
+                    ? null
+                    : await app.Dispatcher.InvokeAsync(() => previewMap.GetMapPanes().FirstOrDefault()?.MapView);
+                cancellationToken.ThrowIfCancellationRequested();
+
+                await QueuedTask.Run(() =>
+                {
+                    if (view?.Map?.SpatialReference is not { } spatialReference || FindMap(SourceMapUri) is not { } source)
+                    {
+                        _overlay.ClearOnMct();
+                        return;
+                    }
+
+                    var layers = source.GetLayersAsFlattenedList()
+                        .OfType<FeatureLayer>()
+                        .Where(l => l.SelectionCount > 0 && IsOfThisNis(l))
+                        .ToList();
+                    var (take, omitted) = NisSelectionLimit.Allot([.. layers.Select(l => l.SelectionCount)], NisSelectionLimit.MaxFeatures);
+                    var shapes = new List<Geometry>();
+                    for (var i = 0; i < layers.Count; i++)
+                    {
+                        ReadShapes(layers[i], take[i], spatialReference, shapes);
+                    }
+
+                    cancellationToken.ThrowIfCancellationRequested();
+                    _overlay.ShowOnMct(view, shapes);
+                    if (omitted > 0)
+                    {
+                        AddInLog.Write(LogLevel.Debug, $"NIS preview {Key}: drew {shapes.Count} selected feature(s) over the chart and left {omitted} out.");
+                    }
+                }).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                // A later change scheduled another redraw.
+            }
+            catch (Exception ex)
+            {
+                AddInLog.Write(LogLevel.Error, $"NIS preview {Key}: drawing the selection failed: {ex}");
+            }
+        }
+
+        /// <summary>Whether a layer reads this preview's NIS. Call on the MCT.</summary>
+        private bool IsOfThisNis(FeatureLayer layer)
+        {
+            try
+            {
+                using var geodatabase = GeodatabaseOf(layer);
+                return geodatabase is not null && string.Equals(KeyOf(geodatabase), Key, StringComparison.Ordinal);
+            }
+            catch (GeodatabaseException)
+            {
+                // A layer whose data can't be opened isn't drawn.
+                return false;
+            }
+        }
+
+        /// <summary>Adds up to <paramref name="count"/> of a layer's selected shapes, projected. Call on the MCT.</summary>
+        private static void ReadShapes(FeatureLayer layer, long count, SpatialReference spatialReference, List<Geometry> shapes)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+
+            using var selection = layer.GetSelection();
+            using var cursor = selection.Search(null, false);
+            long read = 0;
+            while (read < count && cursor.MoveNext())
+            {
+                using var row = cursor.Current;
+                if (row is Feature feature && feature.GetShape() is { IsEmpty: false } shape)
+                {
+                    shapes.Add(GeometryEngine.Instance.Project(shape, spatialReference));
+                    read++;
+                }
+            }
+        }
 
         public async Task<EncDotNet.SoundCharts.Nis.NisPreviewBuild> WriteAsync(S100.Datasets.Nis.INisSource source, CancellationToken cancellationToken)
         {
