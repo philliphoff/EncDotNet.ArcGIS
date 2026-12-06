@@ -46,7 +46,9 @@ them, but only inside Pro's process. The chart server runs outside it.
    (`MapView.LinkMode`) unless they're already linked. Starting the preview
    again activates the open view, or opens the map again if its view was
    closed. The new view isn't zoomed to the chart: with the views linked,
-   that would move the editing view too.
+   that would move the editing view too. Pro zooms an empty map's view to
+   the first layer added to it, so after adding a new chart the add-in
+   puts the editing view's camera back.
 5. The features selected in the editing map, in layers of the same NIS
    (same geodatabase and version), are drawn over the chart as graphic
    overlays in the preview's view (`NisSelectionOverlay`), in Pro's
@@ -154,12 +156,16 @@ downloaded by EncDotNet.S100's `tools/nis-fixtures/fetch-tutorial-nis.sh`):
   now syncs, and creates the layer, when every dataset is already in the
   chart (`CoverageSyncPlan.SyncsOnAdd`). Starting the preview again in that
   project created the layer and wrote both footprints.
+- That project also opened with both views at 1:20,690,698, centred on
+  both cells together, because it was saved that way. When a new preview
+  added its chart, Pro zoomed the preview's empty map to the chart, and
+  the link moved the editing view there too, about 10 seconds after the
+  preview opened at the editing view's camera. With the camera put back
+  after the add, both views stayed at 1:18,783 over Lake Tahoe, and a
+  project saved straight away stored that camera.
 
 ## Open questions
 
-- **A project saved seconds after the preview starts** opened once with
-  both views at 1:20,690,698, not the scale they were saved at. A project
-  saved later kept its scale.
 - **After Pro restarts**, a saved preview draws its cells as last written
   and doesn't follow edits until the preview is started again.
 - **A new source cell** added while previewing is written, but not added
