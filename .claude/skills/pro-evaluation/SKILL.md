@@ -87,8 +87,11 @@ Probe actions (`Get-SoundChartsProbeAction` lists them):
 | `new-map` | `{name?}`: a map without a basemap, open in the active view. |
 | `add-data` | `{paths: [...]}`: as **Add SoundCharts Data**, without its dialogs; returns warnings and failures. |
 | `add-layer` | `{path}`: a geodatabase feature class, table or layer file as an ordinary Pro layer. A feature class in a feature dataset needs the dataset in its path (`x.gdb\Nautical\AidsToNavigationP`). |
-| `edit-features` | `{layer, where, delete?, attributes?}`: deletes, or sets attributes on, the features matching `where`, in one edit operation, as an editor would. |
-| `preview-nis` | `{layer}`: **Preview NIS as Chart** on a feature layer of an S-57 NIS, without its dialogs. |
+| `edit-features` | `{layer, where, delete?, attributes?, move?}`: deletes, sets attributes on, or moves (`move: [dx, dy]`, map units) the features matching `where`, in one edit operation, as an editor would. |
+| `select-features` | `{layer, where?, method?}`: selects the features matching `where` (all without one); `method` is `new` (default), `add`, `remove` or `clear`. |
+| `run-tool` | `{tool, parameters: [...]}`: runs a geoprocessing tool (`management.CalculateField`) and returns whether it failed and its messages. |
+| `activate-view` | `{map}`: makes the open view of the named map the active one, for actions on the active view. |
+| `preview-nis` | `{layer}`: **Preview NIS as Chart** on a feature layer of an S-57 NIS, without its dialogs. `Get-SoundChartsState` lists every map view (`mapViews`), `linkMode` and each preview's overlay count (`nisPreviews`). |
 | `wait-servers` | `{timeoutSeconds?}`: until every SoundCharts layer's chart server runs (or failed). |
 | `wait-draw` | `{timeoutSeconds?, quietMs?}`: redraw and wait until Pro finishes drawing and starts no new pass for `quietMs` (1000): late WMTS tiles start another pass. |
 | `zoom` | `{xmin, ymin, xmax, ymax, wkid?}`, `{scale}` or `{layer}`. |

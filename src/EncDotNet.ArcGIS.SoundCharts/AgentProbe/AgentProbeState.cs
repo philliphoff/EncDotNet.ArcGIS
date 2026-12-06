@@ -1,6 +1,7 @@
 #if DEBUG
 using ArcGIS.Core.CIM;
 using ArcGIS.Desktop.Core;
+using ArcGIS.Desktop.Framework;
 using ArcGIS.Desktop.Framework.Threading.Tasks;
 using ArcGIS.Desktop.Mapping;
 using EncDotNet.SoundCharts.ChartLayers;
@@ -20,12 +21,20 @@ internal static class AgentProbeState
     {
         var view = MapView.Active;
         var project = Project.Current;
+
+        // Panes belong to the UI thread; their views are read on the MCT.
+        var views = FrameworkApplication.Panes.OfType<IMapPane>().Select(p => p.MapView).OfType<MapView>().ToList();
         var described = await QueuedTask.Run(() => new
         {
             ready = AgentProbeServer.IsReady,
             project = project is null ? null : new { name = project.Name, path = project.URI, isDirty = project.IsDirty },
             maps = project?.GetItems<MapProjectItem>().Select(m => m.Name).ToList(),
             mapView = view is null ? null : DescribeView(view),
+            mapViews = views.Select(DescribeView).ToList(),
+            linkMode = MapView.LinkMode.ToString(),
+            nisPreviews = Nis.NisPreviewManager.Instance.Describe()
+                .Select(p => new { key = p.Key, mapUri = p.MapUri, sourceMapUri = p.SourceMapUri, overlays = p.Overlays })
+                .ToList(),
             layers = view?.Map is { } map ? map.GetLayersAsFlattenedList().Select(DescribeLayer).ToList() : null,
             timeLayers = view?.Map is { } timeMap
                 ? MapTimeController.Instance.Statuses(timeMap).Select(s => new
@@ -51,6 +60,8 @@ internal static class AgentProbeState
             map = view.Map?.Name,
             mapUri = view.Map?.URI,
             scale = Math.Round(view.Camera.Scale),
+            center = new { x = view.Camera.X, y = view.Camera.Y },
+            isActive = view == MapView.Active,
             extent = extent is null ? null : new
             {
                 xmin = extent.XMin,
