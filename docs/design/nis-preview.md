@@ -146,14 +146,20 @@ downloaded by EncDotNet.S100's `tools/nis-fixtures/fetch-tutorial-nis.sh`):
   it created no map, added no second chart, activated the view and
   followed selection and edits again. With the preview's view closed,
   starting the preview opened the map in a new view with the overlay.
+- A project saved seconds after the preview started had no **Coverage**
+  layer, which is created a few seconds after the chart. Opening it again
+  doesn't create one, as for a Coverage layer the user removed. Add
+  SoundCharts Data used to sync Coverage only when it added datasets, so
+  starting the preview again, which adds none, left the layer missing. It
+  now syncs, and creates the layer, when every dataset is already in the
+  chart (`CoverageSyncPlan.SyncsOnAdd`). Starting the preview again in that
+  project created the layer and wrote both footprints.
 
 ## Open questions
 
-- **A project saved seconds after the preview starts** can miss the
-  **Coverage** layer, which is created a few seconds after the chart.
-  Starting the preview again adds no datasets, so it doesn't create the
-  layer either. In that project, both views also opened at 1:20,690,698,
-  not the scale they were saved at. A project saved later kept its scale.
+- **A project saved seconds after the preview starts** opened once with
+  both views at 1:20,690,698, not the scale they were saved at. A project
+  saved later kept its scale.
 - **After Pro restarts**, a saved preview draws its cells as last written
   and doesn't follow edits until the preview is started again.
 - **A new source cell** added while previewing is written, but not added

@@ -121,6 +121,13 @@ internal sealed partial class ChartLayerManager
 
             if (prepared.Count == 0)
             {
+                if (CoverageSyncPlan.SyncsOnAdd(changed.Count, prepared.Count, current.Composition.Layers.Count))
+                {
+                    // Every dataset was already in the chart: a Coverage layer
+                    // the project was saved without is created again.
+                    Guard("updating the Coverage layer", () => SyncCoverageAsync(map, create: true));
+                }
+
                 return new AddOutcome(after.GroupName, 0, current.Composition.Layers.Count == 0, failures);
             }
 

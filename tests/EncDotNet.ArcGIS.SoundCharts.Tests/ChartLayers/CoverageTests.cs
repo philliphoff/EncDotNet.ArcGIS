@@ -202,5 +202,32 @@ public class CoverageTests
         Assert.NotNull(FootprintPolygon.TryCreate([new GeoPosition(0, 0), new GeoPosition(1, 0), new GeoPosition(1, 1)], [[new GeoPosition(0, 0)]]));
     }
 
+    [Fact]
+    public void SyncsOnAdd_AddedDatasets_Syncs()
+    {
+        Assert.True(CoverageSyncPlan.SyncsOnAdd(changedLayers: 1, preparedLayers: 1, chartLayersBefore: 0));
+        Assert.True(CoverageSyncPlan.SyncsOnAdd(changedLayers: 2, preparedLayers: 1, chartLayersBefore: 1));
+    }
+
+    [Fact]
+    public void SyncsOnAdd_EveryDatasetAlreadyInTheChart_Syncs()
+        => Assert.True(CoverageSyncPlan.SyncsOnAdd(changedLayers: 0, preparedLayers: 0, chartLayersBefore: 1));
+
+    [Fact]
+    public void SyncsOnAdd_NoServerStarted_DoesNotSync()
+        => Assert.False(CoverageSyncPlan.SyncsOnAdd(changedLayers: 1, preparedLayers: 0, chartLayersBefore: 1));
+
+    [Fact]
+    public void SyncsOnAdd_NothingAddedToAnEmptyMap_DoesNotSync()
+        => Assert.False(CoverageSyncPlan.SyncsOnAdd(changedLayers: 0, preparedLayers: 0, chartLayersBefore: 0));
+
+    [Fact]
+    public void SyncsOnAdd_NegativeCount_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => CoverageSyncPlan.SyncsOnAdd(-1, 0, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CoverageSyncPlan.SyncsOnAdd(0, -1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CoverageSyncPlan.SyncsOnAdd(0, 0, -1));
+    }
+
     private static KeyValuePair<string, string> Row(ChartLayerDataset dataset) => new(dataset.Path, CoverageTable.KeyOf(dataset));
 }

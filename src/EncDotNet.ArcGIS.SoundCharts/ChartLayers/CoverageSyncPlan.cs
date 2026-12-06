@@ -12,6 +12,26 @@ public sealed record CoverageSyncPlan(IReadOnlyList<ChartLayerDataset> ToRead, I
     public bool IsEmpty => ToRead.Count == 0 && ToDelete.Count == 0;
 
     /// <summary>
+    /// Gets whether Add SoundCharts Data syncs the map's Coverage layer,
+    /// creating it when the map has none: when it added datasets, and when
+    /// every dataset was already in the chart. Adding them again restores
+    /// a Coverage layer a project was saved without, as a NIS preview's
+    /// project saved before its Coverage layer was written. It doesn't
+    /// when no changed layer's chart server started.
+    /// </summary>
+    /// <param name="changedLayers">How many chart layers the added datasets change.</param>
+    /// <param name="preparedLayers">How many of those got a running chart server.</param>
+    /// <param name="chartLayersBefore">How many chart layers the map had before.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A count is negative.</exception>
+    public static bool SyncsOnAdd(int changedLayers, int preparedLayers, int chartLayersBefore)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(changedLayers);
+        ArgumentOutOfRangeException.ThrowIfNegative(preparedLayers);
+        ArgumentOutOfRangeException.ThrowIfNegative(chartLayersBefore);
+        return preparedLayers > 0 || (changedLayers == 0 && chartLayersBefore > 0);
+    }
+
+    /// <summary>
     /// Plans the changes that make <paramref name="features"/> match
     /// <paramref name="datasets"/>, comparing paths without case, as
     /// Windows does.
