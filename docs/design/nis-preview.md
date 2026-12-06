@@ -140,12 +140,20 @@ downloaded by EncDotNet.S100's `tools/nis-fixtures/fetch-tutorial-nis.sh`):
   its layers as members, so it still rebuilds.
 - The chart draws nothing at 1:37,566 and smaller: the server's minimum
   zoom is 13, and its zoom 13 tiles over Lake Tahoe are empty.
+- A project saved with a preview, opened again after Pro restarted, showed
+  both views at the scale they were saved at, and the preview's chart drew
+  from its saved cells. Starting the preview again found the map by name:
+  it created no map, added no second chart, activated the view and
+  followed selection and edits again. With the preview's view closed,
+  starting the preview opened the map in a new view with the overlay.
 
 ## Open questions
 
-- **A saved project's preview map** being found again by name hasn't been
-  checked in Pro.
-
+- **A project saved seconds after the preview starts** can miss the
+  **Coverage** layer, which is created a few seconds after the chart.
+  Starting the preview again adds no datasets, so it doesn't create the
+  layer either. In that project, both views also opened at 1:20,690,698,
+  not the scale they were saved at. A project saved later kept its scale.
 - **After Pro restarts**, a saved preview draws its cells as last written
   and doesn't follow edits until the preview is started again.
 - **A new source cell** added while previewing is written, but not added

@@ -90,6 +90,8 @@ Probe actions (`Get-SoundChartsProbeAction` lists them):
 | `edit-features` | `{layer, where, delete?, attributes?, move?}`: deletes, sets attributes on, or moves (`move: [dx, dy]`, map units) the features matching `where`, in one edit operation, as an editor would. |
 | `select-features` | `{layer, where?, method?}`: selects the features matching `where` (all without one); `method` is `new` (default), `add`, `remove` or `clear`. |
 | `run-tool` | `{tool, parameters: [...]}`: runs a geoprocessing tool (`management.CalculateField`) and returns whether it failed and its messages. |
+| `save-project` | `{path}`: saves the project as `path`, leaving edits unsaved. Pro may make a folder of `path` and save inside it: read the returned path. |
+| `open-project` | `{path}`: opens a saved `.aprx`, such as after `Start-ProSession -NoProject`. A view Pro restores in a background tab has no camera until its tab is shown. |
 | `activate-view` | `{map}`: makes the open view of the named map the active one, for actions on the active view. |
 | `preview-nis` | `{layer}`: **Preview NIS as Chart** on a feature layer of an S-57 NIS, without its dialogs. `Get-SoundChartsState` lists every map view (`mapViews`), `linkMode` and each preview's overlay count (`nisPreviews`). |
 | `wait-servers` | `{timeoutSeconds?}`: until every SoundCharts layer's chart server runs (or failed). |

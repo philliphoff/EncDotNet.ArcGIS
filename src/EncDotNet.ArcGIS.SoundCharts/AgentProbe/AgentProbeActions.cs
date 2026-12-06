@@ -41,6 +41,8 @@ internal static class AgentProbeActions
         ["edit-features"] = ("{layer, where, delete?, attributes?, move?: [dx, dy]} deletes, sets attributes on, or moves (in map units) the layer's features matching where, in one edit operation as an editor would", EditFeaturesAsync),
         ["select-features"] = ("{layer, where?, method?} selects the layer's features matching where (all when absent) in the active map; method is new (default), add, remove or clear", SelectFeaturesAsync),
         ["run-tool"] = ("{tool, parameters: [...]} runs a geoprocessing tool, such as management.CalculateField, as its tool dialog would, and returns its messages", RunToolAsync),
+        ["save-project"] = ("{path} saves the project as path (an .aprx), keeping edits unsaved", SaveProjectAsync),
+        ["open-project"] = ("{path} opens a saved project (an .aprx) without asking to save the current one", OpenProjectAsync),
         ["activate-view"] = ("{map} makes the open view of the named map the active one", ActivateViewAsync),
         ["preview-nis"] = ("{layer} starts Preview NIS as Chart on the named feature layer of an S-57 NIS, without its dialogs", PreviewNisAsync),
         ["check-features"] = ("{path} opens a dataset through the SoundCharts features plugin datasource and counts and queries each table", CheckFeaturesAsync),
@@ -209,6 +211,32 @@ internal static class AgentProbeActions
         {
             failed = result.IsFailed,
             messages = result.Messages.Select(m => m.Text).ToList(),
+        };
+    }
+
+    private static async Task<object> SaveProjectAsync(JsonElement arguments)
+    {
+        var path = String(arguments, "path") ?? throw new AgentProbeException("save-project needs {\"path\": \"...\"}.");
+        var project = Project.Current ?? throw new AgentProbeException("No project is open.");
+        var saved = await project.SaveAsAsync(path);
+        return new { saved, path = Project.Current?.URI };
+    }
+
+    private static async Task<object> OpenProjectAsync(JsonElement arguments)
+    {
+        var path = String(arguments, "path") ?? throw new AgentProbeException("open-project needs {\"path\": \"...\"}.");
+        if (!System.IO.File.Exists(path))
+        {
+            throw new AgentProbeException($"No project at {path}.");
+        }
+
+        var project = await Project.OpenAsync(path);
+        await WaitAsync(() => Project.Current?.URI == project.URI, TimeSpan.FromSeconds(120), $"{path} to open");
+        return new
+        {
+            name = project.Name,
+            path = project.URI,
+            views = FrameworkApplication.Panes.OfType<IMapPane>().Select(p => p.Caption).ToList(),
         };
     }
 
