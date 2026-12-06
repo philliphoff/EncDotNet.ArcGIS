@@ -30,7 +30,18 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 
 if (-not ('ProDriver.Native' -as [type])) {
-    Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+    # PowerShell 7.7 adds no default references when any are given, so name
+    # the ones the type uses: those this runtime has (System.Drawing's
+    # System.Private.Windows.* assemblies are new in .NET 9).
+    $references = if ($PSVersionTable.PSEdition -eq 'Core') {
+        'System.Drawing', 'System.Drawing.Common', 'System.Drawing.Primitives', 'System.Collections', 'System.Runtime',
+        'System.Runtime.InteropServices', 'System.Threading', 'System.Threading.Thread', 'System.Console',
+        'System.Private.Windows.Core', 'System.Private.Windows.GdiPlus' |
+            Where-Object { try { [void][System.Reflection.Assembly]::Load($_); $true } catch { $false } }
+    } else {
+        'System.Drawing'
+    }
+    Add-Type -ReferencedAssemblies $references -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -354,7 +365,9 @@ function Stop-ProSession {
 
 function Get-ProProcessId {
     if (Test-Path -LiteralPath $script:SessionFile) {
-        return (Get-ProSession).processId
+        # UI Automation's process id condition needs an Int32; the session's
+        # JSON can read back as Int64.
+        return [int](Get-ProSession).processId
     }
     $process = Get-Process -Name ArcGISPro -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $process) {
