@@ -120,14 +120,31 @@ downloaded by EncDotNet.S100's `tools/nis-fixtures/fetch-tutorial-nis.sh`):
   one cell.
 - Starting the preview again from the layer's context menu added no second
   chart.
+- The preview's view opened at the editing view's center and scale, and
+  Pro's link mode became **Center and Scale**. Zooming with the mouse
+  wheel and panning by dragging, in either view, moved the other to the
+  same center and scale.
+- Selecting the 158 aids to navigation drew them in the preview in under a
+  second. Moving them drew the overlay at the new places at once, over the
+  chart's old symbols, until the rebuild about 25 seconds later. Deleting
+  two selected aids removed their overlays half a second after the edit.
+- Selecting 2,736 features drew 2,000 and logged the 736 left out. Drawing
+  them took about 3.5 seconds, during which the MCT was busy; panning with
+  them drawn stayed smooth.
+- Pro's **Refresh** on a map view (and `MapView.Redraw(true)`) raises
+  `EditCompletedEvent` as `Unknown`, with no members and `Invalidated`
+  set. The add-in first read that as an edit to every NIS and rebuilt each
+  preview, holding the MCT about 4 seconds for the sample to find no
+  change. `NisEditScope` now ignores an `Unknown` event with no members.
+  Calculate Field, run as a geoprocessing tool, raises an `Operation` with
+  its layers as members, so it still rebuilds.
+- The chart draws nothing at 1:37,566 and smaller: the server's minimum
+  zoom is 13, and its zoom 13 tiles over Lake Tahoe are empty.
 
 ## Open questions
 
-- **The linked view hasn't been checked in Pro yet**: that the new pane
-  opens at the editing view's camera, that linking follows, and that a
-  saved project's preview map is found again by name.
-- **The selection overlay hasn't been checked in Pro yet**: that it
-  follows selection changes and edits, and how 2,000 overlays perform.
+- **A saved project's preview map** being found again by name hasn't been
+  checked in Pro.
 
 - **After Pro restarts**, a saved preview draws its cells as last written
   and doesn't follow edits until the preview is started again.

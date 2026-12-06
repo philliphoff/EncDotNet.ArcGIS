@@ -9,6 +9,7 @@ using ArcGIS.Core.Data.PluginDatastore;
 using ArcGIS.Core.Geometry;
 using ArcGIS.Desktop.Core;
 using ArcGIS.Desktop.Framework;
+using ArcGIS.Desktop.Framework.Contracts;
 using ArcGIS.Desktop.Framework.Threading.Tasks;
 using ArcGIS.Desktop.Mapping;
 using ArcGIS.Desktop.Mapping.Events;
@@ -37,7 +38,10 @@ internal static class AgentProbeActions
         ["export-map"] = ("{path, resolution?} exports the active map view to a PNG, as Pro draws it, whatever covers the window", ExportMapAsync),
         ["execute-command"] = ("{id} runs a DAML command, such as SoundCharts_AboutButton, as its button would", ExecuteCommandAsync),
         ["add-layer"] = ("{path} adds a geodatabase feature class, table or layer file as an ordinary Pro layer", AddLayerAsync),
-        ["edit-features"] = ("{layer, where, delete?, attributes?} deletes, or sets attributes on, the layer's features matching where, in one edit operation as an editor would", EditFeaturesAsync),
+        ["edit-features"] = ("{layer, where, delete?, attributes?, move?: [dx, dy]} deletes, sets attributes on, or moves (in map units) the layer's features matching where, in one edit operation as an editor would", EditFeaturesAsync),
+        ["select-features"] = ("{layer, where?, method?} selects the layer's features matching where (all when absent) in the active map; method is new (default), add, remove or clear", SelectFeaturesAsync),
+        ["run-tool"] = ("{tool, parameters: [...]} runs a geoprocessing tool, such as management.CalculateField, as its tool dialog would, and returns its messages", RunToolAsync),
+        ["activate-view"] = ("{map} makes the open view of the named map the active one", ActivateViewAsync),
         ["preview-nis"] = ("{layer} starts Preview NIS as Chart on the named feature layer of an S-57 NIS, without its dialogs", PreviewNisAsync),
         ["check-features"] = ("{path} opens a dataset through the SoundCharts features plugin datasource and counts and queries each table", CheckFeaturesAsync),
     };
@@ -105,9 +109,12 @@ internal static class AgentProbeActions
                 _ => p.Value.ToString(),
             }))
             : [];
-        if (!delete && attributes.Count == 0)
+        var move = arguments.TryGetProperty("move", out var m) && m.ValueKind == JsonValueKind.Array && m.GetArrayLength() == 2
+            ? (Dx: m[0].GetDouble(), Dy: m[1].GetDouble())
+            : ((double Dx, double Dy)?)null;
+        if (!delete && attributes.Count == 0 && move is null)
         {
-            throw new AgentProbeException("edit-features needs delete: true or attributes.");
+            throw new AgentProbeException("edit-features needs delete: true, attributes or move: [dx, dy].");
         }
 
         return await QueuedTask.Run(() =>
@@ -139,13 +146,81 @@ internal static class AgentProbeActions
             {
                 foreach (var id in ids)
                 {
-                    operation.Modify(layer, id, attributes);
+                    if (attributes.Count > 0)
+                    {
+                        operation.Modify(layer, id, attributes);
+                    }
+
+                    if (move is { } offset)
+                    {
+                        operation.Move(layer, id, offset.Dx, offset.Dy);
+                    }
                 }
             }
 
             var succeeded = operation.Execute();
             return (object)new { edited = ids.Count, succeeded, error = operation.ErrorMessage };
         });
+    }
+
+    private static async Task<object> SelectFeaturesAsync(JsonElement arguments)
+    {
+        var view = ActiveView();
+        var layerName = String(arguments, "layer") ?? throw new AgentProbeException("select-features needs a layer.");
+        var where = String(arguments, "where");
+        var method = String(arguments, "method")?.ToLowerInvariant() ?? "new";
+        return await QueuedTask.Run(() =>
+        {
+            var layer = view.Map.GetLayersAsFlattenedList().OfType<FeatureLayer>()
+                .FirstOrDefault(l => string.Equals(l.Name, layerName, StringComparison.OrdinalIgnoreCase))
+                ?? throw new AgentProbeException("The active map has no feature layer " + layerName + ".");
+            if (method == "clear")
+            {
+                layer.ClearSelection();
+            }
+            else
+            {
+                var combination = method switch
+                {
+                    "new" => SelectionCombinationMethod.New,
+                    "add" => SelectionCombinationMethod.Add,
+                    "remove" => SelectionCombinationMethod.Subtract,
+                    _ => throw new AgentProbeException("select-features' method is new, add, remove or clear."),
+                };
+                using var selection = layer.Select(new QueryFilter { WhereClause = where ?? string.Empty }, combination);
+            }
+
+            return (object)new { layer = layer.Name, selected = layer.SelectionCount };
+        });
+    }
+
+    private static async Task<object> RunToolAsync(JsonElement arguments)
+    {
+        var tool = String(arguments, "tool") ?? throw new AgentProbeException("run-tool needs {\"tool\": \"...\"}.");
+        var parameters = Strings(arguments, "parameters");
+        var result = await ArcGIS.Desktop.Core.Geoprocessing.Geoprocessing.ExecuteToolAsync(
+            tool,
+            ArcGIS.Desktop.Core.Geoprocessing.Geoprocessing.MakeValueArray([.. parameters]),
+            null,
+            null,
+            null,
+            ArcGIS.Desktop.Core.Geoprocessing.GPExecuteToolFlags.None);
+        return new
+        {
+            failed = result.IsFailed,
+            messages = result.Messages.Select(m => m.Text).ToList(),
+        };
+    }
+
+    private static async Task<object> ActivateViewAsync(JsonElement arguments)
+    {
+        var name = String(arguments, "map") ?? throw new AgentProbeException("activate-view needs {\"map\": \"...\"}.");
+        var pane = FrameworkApplication.Panes.OfType<IMapPane>()
+            .FirstOrDefault(p => string.Equals(p.MapView?.Map?.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new AgentProbeException($"No open view shows the map \"{name}\".");
+        ((Pane)pane).Activate();
+        await WaitAsync(() => MapView.Active?.Map?.Name == pane.MapView.Map.Name, TimeSpan.FromSeconds(30), $"the view of {name} to be active");
+        return new { map = name };
     }
 
     private static async Task<object> PreviewNisAsync(JsonElement arguments)

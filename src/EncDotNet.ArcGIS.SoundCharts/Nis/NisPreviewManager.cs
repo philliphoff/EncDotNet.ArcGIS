@@ -52,6 +52,17 @@ internal sealed class NisPreviewManager
     /// <summary>Gets the manager.</summary>
     public static NisPreviewManager Instance { get; } = new();
 
+#if DEBUG
+    /// <summary>Describes each preview for the agent probe: its key, its map, its source map and how many selected shapes its overlay draws.</summary>
+    internal IReadOnlyList<(string Key, string? MapUri, string? SourceMapUri, int Overlays)> Describe()
+    {
+        lock (_gate)
+        {
+            return [.. _previews.Values.Select(p => (p.Key, p.MapUri, p.SourceMapUri, p.OverlayCount))];
+        }
+    }
+#endif
+
     /// <summary>
     /// Previews the NIS that <paramref name="layer"/> reads: writes its cells,
     /// adds them as a chart to the preview's own map, opens that map in a
@@ -288,9 +299,11 @@ internal sealed class NisPreviewManager
     {
         try
         {
-            if (args.CompletedType == EditCompletedType.Save)
+            var members = (args.Members ?? []).Concat(args.InvalidateAllMembers ?? []).ToList();
+            var reach = NisEditScope.Of(NisEditScope.KindOf(args.CompletedType.ToString()), members.Count, args.Invalidated);
+            if (reach == NisEditReach.None)
             {
-                // Saving doesn't change what Pro reads.
+                // A save or a refresh: nothing Pro reads changed.
                 return;
             }
 
@@ -305,12 +318,16 @@ internal sealed class NisPreviewManager
                 return;
             }
 
+            AddInLog.Write(
+                LogLevel.Debug,
+                $"NIS preview: edit completed ({args.CompletedType}; {members.Count} member(s); invalidated {args.Invalidated}); "
+                + $"rebuilding {(reach == NisEditReach.All ? "every preview" : "the edited geodatabases' previews")}.");
+
             // Which previews the edit touched: the keys of the edited members'
             // geodatabases, or every preview when Pro doesn't say.
             var edited = await QueuedTask.Run(() =>
             {
-                var members = (args.Members ?? []).Concat(args.InvalidateAllMembers ?? []).ToList();
-                if (args.Invalidated || members.Count == 0)
+                if (reach == NisEditReach.All)
                 {
                     return null;
                 }
@@ -376,6 +393,9 @@ internal sealed class NisPreviewManager
 
         /// <summary>Gets or sets the URI of the map the preview was started from: the one whose selection is drawn.</summary>
         public string? SourceMapUri { get; set; }
+
+        /// <summary>Gets how many selected shapes the overlay draws now.</summary>
+        public int OverlayCount => _overlay.Count;
 
         /// <summary>Redraws the selection overlay shortly, once a burst of changes ends.</summary>
         public void ScheduleOverlay()

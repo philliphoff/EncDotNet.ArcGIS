@@ -13,6 +13,9 @@ internal sealed class NisSelectionOverlay
 {
     private readonly List<IDisposable> _overlays = [];
 
+    /// <summary>Gets how many shapes the overlay draws now.</summary>
+    public int Count => _overlays.Count;
+
     /// <summary>Replaces the overlay with <paramref name="shapes"/> in <paramref name="view"/>. Call on the MCT.</summary>
     /// <param name="view">The preview's map view.</param>
     /// <param name="shapes">The selected features' shapes, in the view's spatial reference.</param>
