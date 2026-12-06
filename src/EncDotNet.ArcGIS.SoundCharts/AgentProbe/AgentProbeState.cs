@@ -59,8 +59,9 @@ internal static class AgentProbeState
         {
             map = view.Map?.Name,
             mapUri = view.Map?.URI,
-            scale = Math.Round(view.Camera.Scale),
-            center = new { x = view.Camera.X, y = view.Camera.Y },
+            // A view Pro restored in a tab that hasn't been shown has no camera yet.
+            scale = view.Camera is { } camera ? Math.Round(camera.Scale) : (double?)null,
+            center = view.Camera is { } c ? new { x = c.X, y = c.Y } : null,
             isActive = view == MapView.Active,
             extent = extent is null ? null : new
             {

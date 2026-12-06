@@ -133,7 +133,15 @@ internal sealed class NisPreviewManager
         // The preview view opens at the editing view's camera and the views
         // are linked, so it isn't zoomed to the chart: that would move the
         // editing view too.
+        var camera = view.Camera;
         var added = await AddSoundChartsData.AddAsync(previewView, previewMap, [.. build.Cells.Select(c => c.Path)], zoomToNewChart: false).ConfigureAwait(true);
+        if (added.Outcome is { IsNewChart: true } && camera is not null)
+        {
+            // Pro zooms an empty map's view to the first layer added to it,
+            // here the whole chart, and the link carries that to the editing
+            // view: put the editing view's camera back.
+            await previewView.ZoomToAsync(camera, TimeSpan.Zero).ConfigureAwait(true);
+        }
 
         // Features already selected when the preview starts.
         preview.ScheduleOverlay();

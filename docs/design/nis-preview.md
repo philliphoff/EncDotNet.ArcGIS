@@ -46,7 +46,9 @@ them, but only inside Pro's process. The chart server runs outside it.
    (`MapView.LinkMode`) unless they're already linked. Starting the preview
    again activates the open view, or opens the map again if its view was
    closed. The new view isn't zoomed to the chart: with the views linked,
-   that would move the editing view too.
+   that would move the editing view too. Pro zooms an empty map's view to
+   the first layer added to it, so after adding a new chart the add-in
+   puts the editing view's camera back.
 5. The features selected in the editing map, in layers of the same NIS
    (same geodatabase and version), are drawn over the chart as graphic
    overlays in the preview's view (`NisSelectionOverlay`), in Pro's
@@ -140,11 +142,29 @@ downloaded by EncDotNet.S100's `tools/nis-fixtures/fetch-tutorial-nis.sh`):
   its layers as members, so it still rebuilds.
 - The chart draws nothing at 1:37,566 and smaller: the server's minimum
   zoom is 13, and its zoom 13 tiles over Lake Tahoe are empty.
+- A project saved with a preview, opened again after Pro restarted, showed
+  both views at the scale they were saved at, and the preview's chart drew
+  from its saved cells. Starting the preview again found the map by name:
+  it created no map, added no second chart, activated the view and
+  followed selection and edits again. With the preview's view closed,
+  starting the preview opened the map in a new view with the overlay.
+- A project saved seconds after the preview started had no **Coverage**
+  layer, which is created a few seconds after the chart. Opening it again
+  doesn't create one, as for a Coverage layer the user removed. Add
+  SoundCharts Data used to sync Coverage only when it added datasets, so
+  starting the preview again, which adds none, left the layer missing. It
+  now syncs, and creates the layer, when every dataset is already in the
+  chart (`CoverageSyncPlan.SyncsOnAdd`). Starting the preview again in that
+  project created the layer and wrote both footprints.
+- That project also opened with both views at 1:20,690,698, centred on
+  both cells together, because it was saved that way. When a new preview
+  added its chart, Pro zoomed the preview's empty map to the chart, and
+  the link moved the editing view there too, about 10 seconds after the
+  preview opened at the editing view's camera. With the camera put back
+  after the add, both views stayed at 1:18,783 over Lake Tahoe, and a
+  project saved straight away stored that camera.
 
 ## Open questions
-
-- **A saved project's preview map** being found again by name hasn't been
-  checked in Pro.
 
 - **After Pro restarts**, a saved preview draws its cells as last written
   and doesn't follow edits until the preview is started again.
